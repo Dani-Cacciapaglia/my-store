@@ -176,6 +176,10 @@ test('standalone events page includes privacy controls and accessible feed state
   assert.match(eventsPage, /id="events-container"[^>]*aria-live="polite"/);
   assert.match(eventsPage, /aria-pressed="true"/);
   assert.match(eventsPage, /#0056b3/);
+  assert.match(eventsPage, /font-family: var\(--font-family\)/);
+  assert.match(eventsPage, /\.feed-button \{\s*min-height: 44px;/);
+  assert.match(eventsPage, /\.feed-button\.active \{\s*background: #003f4a;/);
+  assert.match(eventsPage, /\.event-link,[\s\S]*?\.attribution a \{[\s\S]*?text-decoration: underline;/);
   assert.doesNotMatch(eventsPage, /#007bff/);
 });
 

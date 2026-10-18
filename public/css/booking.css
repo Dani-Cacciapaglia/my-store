@@ -51,6 +51,11 @@
     color: var(--text-color);
 }
 
+.booking-step {
+    width: 100%;
+    min-width: 0;
+}
+
 /* Calendar nav (reuses calendar-day/calendar-table styles from calendar.css) */
 .booking-calendar-nav {
     display: flex;
@@ -63,8 +68,10 @@
     background: var(--surface-muted);
     border: none;
     cursor: pointer;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
     border-radius: 50%;
     font-size: 1.2rem;
     line-height: 1;
@@ -79,13 +86,19 @@
 }
 
 .booking-calendar-nav .nav-btn:disabled {
-    opacity: 0.3;
+    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .booking-calendar-months {
     display: flex;
     gap: 3rem;
+    min-width: 0;
+}
+
+.booking-calendar-months .month-label {
+    min-width: 0;
+    flex: 1;
 }
 
 .booking-calendar-grids {
@@ -93,6 +106,11 @@
     grid-template-columns: 1fr 1fr;
     gap: 2rem;
     margin-bottom: 1.5rem;
+    min-width: 0;
+}
+
+.booking-calendar-grids > .calendar-grid {
+    min-width: 0;
 }
 
 /* Selectable day states, layered on top of calendar.css's .calendar-day.
@@ -224,6 +242,7 @@
 }
 
 .btn-secondary {
+    min-height: 44px;
     padding: 0.5rem 1.2rem;
     background: transparent;
     border: 1px solid var(--border-color);
@@ -266,7 +285,7 @@
 .room-card {
     position: relative;
     display: block;
-    border: 2px solid var(--border-color);
+    border: 2px solid var(--control-border);
     border-radius: var(--radius-md);
     padding: 1.5rem;
     cursor: pointer;
@@ -329,14 +348,14 @@
     display: flex;
     align-items: center;
     gap: 0;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-sm);
     width: fit-content;
 }
 
 .stepper-btn {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border: none;
     background: var(--surface-muted);
     font-size: 1.1rem;
@@ -454,11 +473,27 @@
         gap: 1rem;
     }
 
+    .booking-calendar-months .month-label {
+        font-size: 0.8rem;
+        white-space: nowrap;
+    }
+
     .guest-selectors {
         gap: 1.5rem;
     }
 
+    .stepper input {
+        height: 44px;
+    }
+
     .btn-secondary {
         margin-left: 0;
+    }
+}
+
+@media (max-width: 360px) {
+    .booking-calendar-months {
+        flex-direction: column;
+        gap: 0;
     }
 }

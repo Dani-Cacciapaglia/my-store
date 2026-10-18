@@ -49,19 +49,6 @@ document.querySelectorAll('.contact-info-card').forEach((card) => {
     const heading = card.querySelector('h3');
     if (heading?.textContent.trim() === 'Follow Us') card.remove();
 });
-document.querySelectorAll('.footer-section').forEach((section) => {
-    if (!section.textContent.trim() && !section.querySelector('img')) section.remove();
-});
-
-document.querySelectorAll('.site-footer .footer-content').forEach((footer) => {
-    if (footer.querySelector('.legal-footer-links')) return;
-    const links = document.createElement('nav');
-    links.className = 'legal-footer-links';
-    links.setAttribute('aria-label', 'Informazioni legali e privacy');
-    links.innerHTML = '<a href="legal.html#privacy">Privacy</a><a href="legal.html#terms">Condizioni d’uso</a><a href="legal.html#cookies">Cookie</a><button type="button" class="cookie-preferences-link">Preferenze cookie</button>';
-    footer.append(links);
-});
-
 const consentKey = 'lapapessa-cookie-choice';
 let consentChoice = null;
 try {
