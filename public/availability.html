@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="css/booking.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Salta al contenuto</a>
     <header class="header-transparent">
         <div class="header-content">
             <a href="index.html" class="logo">La Papessa</a>
@@ -29,6 +30,7 @@
         </div>
     </header>
 
+    <main id="main-content" tabindex="-1">
     <div class="section-spacer large"></div>
 
     <!-- Availability + Booking / Price Estimator Section
@@ -41,7 +43,7 @@
         <div class="booking-widget">
             <div class="booking-header">
                 <div class="header-text">
-                    <h3>Disponibilità e Preventivo</h3>
+                    <h1>Disponibilità e Preventivo</h1>
                     <p>Consulta il calendario, scegli le date libere, la sistemazione e il numero di ospiti per una stima del prezzo.</p>
                 </div>
                 <div class="header-action">
@@ -159,7 +161,7 @@
                 <div id="summary-content" class="summary-content" aria-live="polite">
                     <p class="summary-placeholder">Seleziona le date, la sistemazione e gli ospiti per vedere una stima del prezzo.</p>
                 </div>
-                <div class="summary-total" id="summary-total" style="display:none;">
+                <div class="summary-total" id="summary-total" hidden>
                     <span>Totale stimato</span>
                     <strong id="total-price">€0</strong>
                 </div>
@@ -170,6 +172,8 @@
     </div>
 
     <div class="section-spacer large"></div>
+
+    </main>
 
     <footer class="site-footer">
         <div class="footer-content">
@@ -194,7 +198,6 @@
                     <a href="/legal.html#privacy">Privacy</a>
                     <a href="/legal.html#terms">Condizioni d’uso</a>
                     <a href="/legal.html#cookies">Cookie</a>
-                    <button type="button" class="cookie-preferences-link">Preferenze cookie</button>
                 </nav>
             </div>
         </div>
@@ -202,6 +205,6 @@
 
     <script src="js/config.js"></script>
     <script src="js/main.js"></script>
-    <script src="js/booking.js"></script>
+    <script type="module" src="js/booking.js"></script>
 </body>
 </html>

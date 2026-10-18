@@ -1,0 +1,134 @@
+body.events-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+    background: #f5f5f5;
+}
+
+.events-header {
+    margin-bottom: 30px;
+    padding: 40px 20px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #164a45 0%, #236b5e 100%);
+    color: #fff;
+    text-align: center;
+}
+
+.events-header .header-note {
+    margin-top: 10px;
+    color: #e5e9e8;
+    font-size: 0.95rem;
+}
+
+.feed-selector {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.feed-button {
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 5px;
+    background: #0056b3;
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.3s;
+}
+
+.feed-button:hover {
+    background: #00447a;
+}
+
+.feed-button.active {
+    background: #003f4a;
+}
+
+.feed-button:focus-visible,
+.event-link:focus-visible,
+.attribution a:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 3px;
+}
+
+.loading,
+.error {
+    padding: 40px;
+    text-align: center;
+}
+
+.loading {
+    color: #595959;
+}
+
+.error {
+    margin: 20px 0;
+    border-radius: 5px;
+    background: #f8d7da;
+    color: #842029;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.events-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr));
+    gap: 20px;
+}
+
+.event-card {
+    padding: 20px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.event-title {
+    margin-bottom: 10px;
+    color: #333;
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.event-date {
+    margin-bottom: 10px;
+    color: #0056b3;
+    font-weight: 600;
+}
+
+.event-description {
+    margin-bottom: 15px;
+    color: #595959;
+    line-height: 1.6;
+}
+
+.event-link,
+.attribution a {
+    color: #0056a6;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.attribution {
+    margin-top: 40px;
+    padding: 20px;
+    border-radius: 5px;
+    background: #e9ecef;
+    color: #595959;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    body.events-page {
+        padding: 12px;
+    }
+
+    .events-header {
+        padding: 28px 16px;
+    }
+}

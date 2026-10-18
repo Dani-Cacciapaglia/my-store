@@ -1,4 +1,5 @@
 document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+    if (anchor.getAttribute('href').length < 2) return;
     anchor.addEventListener('click', (event) => {
         const target = document.querySelector(anchor.getAttribute('href'));
         if (!target) return;
@@ -41,47 +42,3 @@ if (menuToggle && mainNav) {
         }
     });
 }
-
-document.querySelectorAll('a[href="#"][target="_blank"]').forEach((link) => {
-    link.closest('.social-links, .social-links-vertical')?.remove();
-});
-document.querySelectorAll('.contact-info-card').forEach((card) => {
-    const heading = card.querySelector('h3');
-    if (heading?.textContent.trim() === 'Follow Us') card.remove();
-});
-const consentKey = 'lapapessa-cookie-choice';
-let consentChoice = null;
-try {
-    consentChoice = localStorage.getItem(consentKey);
-} catch (error) {
-    consentChoice = null;
-}
-
-const cookieBanner = document.createElement('aside');
-cookieBanner.className = 'cookie-banner';
-cookieBanner.setAttribute('aria-label', 'Preferenze cookie');
-cookieBanner.setAttribute('aria-live', 'polite');
-cookieBanner.hidden = Boolean(consentChoice);
-cookieBanner.innerHTML = '<div><strong>La tua privacy conta</strong><p>Al momento non usiamo cookie di analisi o pubblicitari. Puoi scegliere se consentire eventuali strumenti non necessari; rifiutare non limita il sito. <a href="legal.html#cookies">Dettagli</a></p></div><div class="cookie-banner-actions"><button type="button" data-cookie-choice="necessary">Rifiuta non necessari</button><button type="button" data-cookie-choice="all">Accetta non necessari</button></div>';
-document.body.append(cookieBanner);
-
-const closeCookieBanner = (choice) => {
-    try {
-        localStorage.setItem(consentKey, choice);
-    } catch (error) {
-        // The choice remains usable for this page view if storage is unavailable.
-    }
-    cookieBanner.hidden = true;
-};
-
-cookieBanner.querySelectorAll('[data-cookie-choice]').forEach((button) => {
-    button.addEventListener('click', () => closeCookieBanner(button.dataset.cookieChoice));
-});
-
-const openCookieBanner = () => {
-    cookieBanner.hidden = false;
-    cookieBanner.querySelector('[data-cookie-choice="necessary"]').focus();
-};
-document.querySelectorAll('.cookie-preferences-link, #open-cookie-settings').forEach((button) => {
-    button.addEventListener('click', openCookieBanner);
-});

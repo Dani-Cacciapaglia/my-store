@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Salta al contenuto</a>
     <!-- Header with hamburger menu -->
     <header class="header-transparent">
         <div class="header-content">
@@ -28,6 +29,7 @@
         </div>
     </header>
 
+    <main id="main-content" tabindex="-1">
     <!-- Full-Width Hero Banner -->
     <section class="hero-banner">
         <div class="hero-banner-image">
@@ -104,13 +106,33 @@
         <div class="cards-container">
             <h2 class="section-title">Tariffe, servizi e condizioni</h2>
             <div class="cards-grid" id="products-grid">
-                <!-- Products will be loaded here via JavaScript -->
+                <article class="feature-card">
+                    <div class="card-image">
+                        <img src="images/products/product1.jpg" alt="Appartamento Saline, alloggio con due camere e due bagni" class="product-image" loading="lazy" decoding="async">
+                    </div>
+                    <div class="card-content">
+                        <h2 class="card-title">Appartamento Saline</h2>
+                        <p class="card-summary">Ideale per famiglie o gruppi che cercano spazio, privacy e autonomia.</p>
+                        <p class="card-meta">Fino a 5 ospiti · 2 camere · 2 bagni · 1 balcone</p>
+                        <button class="card-link" type="button" data-product-id="1">Scopri dettagli e tariffe</button>
+                    </div>
+                </article>
+                <article class="feature-card">
+                    <div class="card-image">
+                        <img src="images/products/product2.jpg" alt="Appartamento Ulivo, alloggio con camera e balcone" class="product-image" loading="lazy" decoding="async">
+                    </div>
+                    <div class="card-content">
+                        <h2 class="card-title">Appartamento Ulivo</h2>
+                        <p class="card-summary">Perfetto per coppie, con soggiorno luminoso e balcone.</p>
+                        <p class="card-meta">Fino a 4 ospiti · 1 camera · balcone</p>
+                        <button class="card-link" type="button" data-product-id="2">Scopri dettagli e tariffe</button>
+                    </div>
+                </article>
             </div>
             <div id="detail-panel" class="detail-panel" hidden></div>
         </div>
     </section>
 
-    <!-- Section 1: Materials & Craftsmanship -->
     <section class="content-section-block">
         <div class="content-block-container">
             <h2 class="block-title">Gli spazi</h2>
@@ -127,7 +149,6 @@
         </div>
     </section>
         
-    <!-- Section 3: Sustainability Practices -->
     <section class="content-section-block">
         <div class="content-block-container">
             <h2 class="block-title">Cosa è compreso</h2>
@@ -143,7 +164,6 @@
         </div>
     </section>
 
-    <!-- Section 4: Custom Orders -->
     <section class="content-section-block alternate">
         <div class="content-block-container">
             <h2 class="block-title">Regole per la casa</h2>
@@ -166,15 +186,15 @@
             <div class="two-column-text">
                 <div class="column">
                     <p>È necessario comunicare in anticipo l'orario di arrivo, così da coordinare il check-in in modo semplice e ordinato. Per eventuali richieste speciali, esplicitare alla prenotazione o comunicarle prima del soggiorno.</p>
-                    <p></p>
                 </div>
                 <div class="column">
                     <p>Le informazioni su bambini, colazioni e condizioni di cancellazione vanno sempre verificate con la struttura.</p>
-                    <p></p>
                 </div>
             </div>
         </div>
     </section>
+
+    </main>
 
     <!-- Footer -->
     <footer class="site-footer">
@@ -200,7 +220,6 @@
                     <a href="/legal.html#privacy">Privacy</a>
                     <a href="/legal.html#terms">Condizioni d’uso</a>
                     <a href="/legal.html#cookies">Cookie</a>
-                    <button type="button" class="cookie-preferences-link">Preferenze cookie</button>
                 </nav>
             </div>
         </div>

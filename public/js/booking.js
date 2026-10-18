@@ -1,175 +1,5 @@
-// ============================================
-// AVAILABILITY + BOOKING / PRICE ESTIMATOR WIDGET
-// Single calendar: shows the same available/unavailable/today visual cues
-// the old view-only calendar used, AND doubles as the check-in / check-out
-// picker. Selecting a range that contains a blacked-out date is blocked.
-// ============================================
-const PRICING_CONFIG = {
-
-    rooms: {
-
-        standard: {
-            id: "standard",
-            name: "Appartamento Ulivo",
-            description: "Bilocale",
-            maxGuests: 4
-        },
-
-        premium: {
-            id: "premium",
-            name: "Appartamento Saline",
-            description: "Trilocale",
-            maxGuests: 5
-        }
-
-    }
-
-};
-
-function isHighSeason(checkin, checkout) {
-
-    const current = new Date(checkin);
-
-    while (current < checkout) {
-
-        const month = current.getMonth() + 1;
-
-        if (month === 6 || month === 7 || month === 8) {
-            return true;
-        }
-
-        current.setDate(current.getDate() + 1);
-    }
-
-    return false;
-}
-/**
- * Core price calculation. Returns a breakdown object.
- */
-function calculateEstimate({
-    checkin,
-    checkout,
-    roomId,
-    adults,
-    children
-}) {
-
-    const nights =
-        Math.round((checkout - checkin) / (1000 * 60 * 60 * 24));
-    if (nights <= 0 || adults < 1)
-        return null;
-
-    const room = PRICING_CONFIG.rooms[roomId];
-    if (!room)
-        return null;
-
-    const totalGuests = adults + children;
-    const extraGuests = Math.max(0, totalGuests - 2);
-    const highSeason = isHighSeason(checkin, checkout);
-
-    let dailyPrice = 0;
-    let total = 0;
-    let discount = "";
-    let surcharge = "";
-    let childPricePerGuest = 0;
-    let childrenTotal = 0;
-
-    // ======================================
-    // BILOCALE - Appartamento Ulivo
-    // ======================================
-    if (roomId === "standard") {
-      // In alta stagione minimo 3 notti
-      if (highSeason && nights < 3) {
-        return {
-          unavailable: true,
-          unavailableMessage: "Minimo 3 notti in alta stagione per il bilocale."
-        };
-      }
-
-      const seasonMultiplier = highSeason ? 1.25 : 1.0;
-
-      // Pacchetto 6 notti (totale fisso) + costo aggiuntivo per ogni letto extra (totale)
-      if (nights >= 6) {
-        total = 650 + extraGuests * 350;
-        // applica incremento stagionale sul totale pacchetto
-        total = total * seasonMultiplier;
-        discount = "Pacchetto 6 notti";
-        childPricePerGuest = extraGuests > 0 ? 350 / nights : 0;
-        childrenTotal = childPricePerGuest * children * nights;
-      } else {
-        // calcolo giornaliero (110 base + 70 per letto extra)
-        const nightlyBase = 110;
-        const nightly = nightlyBase * seasonMultiplier + extraGuests * 70;
-        total = nightly * nights;
-        childPricePerGuest = extraGuests > 0 ? 70 * seasonMultiplier : 0;
-        childrenTotal = childPricePerGuest * children * nights;
-      }
-
-      dailyPrice = total / nights;
-    }
-
-    // ======================================
-    // TRILOCALE - Appartamento Saline
-    // ======================================
-    else {
-      // In alta stagione minimo 3 notti
-      if (highSeason && nights < 3) {
-        return {
-          unavailable: true,
-          unavailableMessage: "Minimo 3 notti in alta stagione per il trilocale."
-        };
-      }
-
-      const seasonMultiplier = highSeason ? 1.10 : 1.0;
-
-      // Il trilocale non è prenotabile in alta stagione per massimo due ospiti
-      if (highSeason && totalGuests <= 2) {
-        return {
-          unavailable: true,
-          unavailableMessage: "Il trilocale non è disponibile per massimo due ospiti in alta stagione."
-        };
-      }
-
-      // Pacchetto 6 notti (totale fisso) per fasce ospiti
-      if (nights >= 6) {
-        if (totalGuests <= 2) {
-          total = 650;
-        } else {
-          total = 1200 + (totalGuests === 5 ? 60 * nights : 0);
-        }
-        // applica incremento stagionale sul totale pacchetto
-        total = total * seasonMultiplier;
-        discount = "Pacchetto 6 notti";
-      } else {
-        // calcolo giornaliero: 119 per la fascia fino a 2 ospiti, 229 per fasce superiori
-        const nightlyBase = totalGuests <= 2 ? 119 : 229;
-        const nightly = nightlyBase * seasonMultiplier;
-        total = nightly * nights;
-
-        // supplemento quinta persona
-        if (totalGuests === 5) {
-          total += 60 * nights;
-          surcharge = "+60 €/nt quinta persona";
-        }
-      }
-
-      dailyPrice = total / nights;
-      childPricePerGuest = 0;
-      childrenTotal = 0;
-    }
-
-    return {
-        room,
-        nights,
-        dailyPrice,
-        total,
-        discount,
-        surcharge,
-        totalGuests,
-        childPricePerGuest,
-        childrenTotal
-    };
-}
+import { calculateEstimate, PRICING_CONFIG } from './pricing.js';
+import { rangeHasUnavailableNight } from './availability-rules.js';
 
 function formatEUR(amount) {
   return new Intl.NumberFormat('it-IT', {
@@ -241,18 +71,9 @@ class BookingEstimator {
     this.updateSummary();
   }
 
-  /**
-   * Same data source / fallback chain as the old view-only calendar:
-   * live API -> static data/availability.json -> hardcoded dates.
-   */
   async loadAvailabilityData() {
     try {
-      const startDate = new Date(this.today.getFullYear(), this.today.getMonth(), 1);
-      const endDate = new Date(this.today.getFullYear(), this.today.getMonth() + 13, 0, 23, 59, 59, 999);
-
-      const response = await fetch(
-        `${this.apiUrl}/api/availability?startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`
-      );
+      const response = await fetch(`${this.apiUrl}/api/availability`);
 
       if (response.ok) {
         const data = await response.json();
@@ -268,17 +89,10 @@ class BookingEstimator {
       }
       throw new Error('API unavailable');
     } catch (err) {
-      console.warn('Booking widget: falling back to static availability.json', err);
-      try {
-        const res = await fetch('data/availability.json');
-        const data = await res.json();
-        this.availabilityReliable = false;
-        this.showAvailabilitySource('fallback', 'Disponibilità non verificabile al momento. Contattaci per controllare le date.');
-      } catch (fallbackErr) {
-        console.error('Booking widget: could not load availability data, using hardcoded fallback', fallbackErr);
-        this.availabilityReliable = false;
-        this.showAvailabilitySource('fallback', 'Disponibilità non verificabile al momento. Contattaci per controllare le date.');
-      }
+      console.warn('Booking widget: live availability could not be verified.', err);
+      this.availabilityByApartment = { ulivo: new Set(), saline: new Set() };
+      this.availabilityReliable = false;
+      this.showAvailabilitySource('fallback', 'Disponibilità non verificabile al momento. Puoi fare una stima, da confermare con la struttura.');
     }
   }
 
@@ -452,7 +266,10 @@ class BookingEstimator {
     const isSalineUnavailable = this.availabilityByApartment.saline.has(dateString);
     const isUnavailable = roomDates[this.selectedRoom].has(dateString);
     const isAvailabilityUnknown = !this.availabilityReliable;
-    const isSelectable = !isPast && !isUnavailable && !isAvailabilityUnknown;
+    const canCheckoutOnBusyDate = Boolean(
+      this.checkin && cellDate > this.checkin && isUnavailable && !this.rangeHasUnavailableDate(this.checkin, cellDate)
+    );
+    const isSelectable = !isPast && (isAvailabilityUnknown || !isUnavailable || canCheckoutOnBusyDate);
     const div = document.createElement(isSelectable ? 'button' : 'span');
     div.className = 'calendar-day';
     div.dataset.date = dateString;
@@ -468,6 +285,7 @@ class BookingEstimator {
     [['ulivo', isUlivoUnavailable], ['saline', isSalineUnavailable]].forEach(([apartment, occupied]) => {
       const indicator = document.createElement('span');
       indicator.className = `calendar-day-indicator indicator-${apartment}${occupied ? ' is-occupied' : ''}`;
+      indicator.textContent = apartment === 'ulivo' ? 'U' : 'S';
       indicators.appendChild(indicator);
     });
     div.appendChild(indicators);
@@ -487,7 +305,8 @@ class BookingEstimator {
     } else {
       div.classList.add('available', 'selectable');
       div.type = 'button';
-      div.setAttribute('aria-label', `${cellDate.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}: Ulivo ${ulivoStatus}, Saline ${salineStatus}`);
+      const checkoutHint = canCheckoutOnBusyDate ? ', selezionabile come check-out' : '';
+      div.setAttribute('aria-label', `${cellDate.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}: Ulivo ${ulivoStatus}, Saline ${salineStatus}${checkoutHint}`);
       div.setAttribute('aria-pressed', String(Boolean(
         (this.checkin && this.isSameDate(cellDate, this.checkin)) ||
         (this.checkout && this.isSameDate(cellDate, this.checkout))
@@ -597,18 +416,11 @@ class BookingEstimator {
   }
 
   rangeHasUnavailableDate(checkin, checkout) {
-    if (!this.availabilityReliable) return true;
-    const cursor = new Date(checkin);
-    while (cursor < checkout) {
-      const selectedDates = this.selectedRoom === 'standard'
-        ? this.availabilityByApartment.ulivo
-        : this.availabilityByApartment.saline;
-      if (selectedDates.has(this.formatDate(cursor))) {
-        return true;
-      }
-      cursor.setDate(cursor.getDate() + 1);
-    }
-    return false;
+    if (!this.availabilityReliable) return false;
+    const selectedDates = this.selectedRoom === 'standard'
+      ? this.availabilityByApartment.ulivo
+      : this.availabilityByApartment.saline;
+    return rangeHasUnavailableNight(checkin, checkout, selectedDates);
   }
 
   showDateWarning(message) {
@@ -629,7 +441,7 @@ class BookingEstimator {
 
     if (!this.checkin || !this.checkout) {
       this.els.summaryContent.innerHTML = '<p class="summary-placeholder">Seleziona le date, la sistemazione e gli ospiti per vedere una stima del prezzo.</p>';
-      this.els.summaryTotal.style.display = 'none';
+      this.els.summaryTotal.hidden = true;
       return;
     }
 
@@ -646,7 +458,7 @@ if (!estimate) {
     this.els.summaryContent.innerHTML =
         '<p class="summary-placeholder">Seleziona almeno una notte e un adulto.</p>';
 
-    this.els.summaryTotal.style.display = "none";
+    this.els.summaryTotal.hidden = true;
 
     return;
 
@@ -658,7 +470,7 @@ if (estimate.unavailable) {
         ${estimate.unavailableMessage || "La selezione non è disponibile per il periodo o il numero di notti scelto."}
         </p>
     `;
-    this.els.summaryTotal.style.display = "none";
+    this.els.summaryTotal.hidden = true;
     return;
 }
 
@@ -675,7 +487,7 @@ const rows = [
 </div>`,
 
 `<div class="summary-row">
-<span>Ospiti</span>
+<span>Ospiti (adulti e bambini)</span>
 <span>${estimate.totalGuests}</span>
 </div>`,
 
@@ -685,6 +497,10 @@ const rows = [
 </div>`
 
 ];
+
+if (!this.availabilityReliable) {
+  rows.push('<p class="summary-disclaimer">Disponibilità non verificata: stima indicativa da confermare con la struttura.</p>');
+}
 
 if (estimate.discount) {
 
@@ -712,14 +528,8 @@ rows.push(
 
 }
 
-    if (children > 0) {
-      rows.push(
-        `<div class="summary-row"><span>Bambini (${children} × ${formatEUR(estimate.childPricePerGuest)})</span><span>${formatEUR(estimate.childrenTotal)}</span></div>`
-      );
-    }
-
     this.els.summaryContent.innerHTML = rows.join('');
-    this.els.summaryTotal.style.display = 'flex';
+    this.els.summaryTotal.hidden = false;
     this.els.totalPrice.textContent = formatEUR(estimate.total);
   }
 

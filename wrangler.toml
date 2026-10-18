@@ -281,7 +281,6 @@ preview_id = "6ba94476cb574c158ba492e97c04aba5"
 # [ ] 6. Verify all endpoints work:
 #        /auth/google
 #        /api/availability
-#        /api/availability/fallback
 # [ ] 7. Deploy to production:
 #        npm run deploy --env production
 # [ ] 8. Update Google Cloud Console with production redirect URI

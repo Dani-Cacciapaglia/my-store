@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRSSFeed } from '../src/rss.js';
-import { datesFromBusyPeriods, handleAvailability, handleContactSubmission } from '../src/api.js';
-import { getStoredTokens } from '../src/utils.js';
+import { datesFromBusyPeriods, getAvailabilityDateRange, handleAvailability, handleContactSubmission } from '../src/api.js';
+import { handleGoogleAuth } from '../src/auth.js';
+import { getStoredTokens, persistRefreshedTokens } from '../src/utils.js';
 import worker from '../src/worker.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +25,7 @@ test('legal page discloses privacy, terms, cookies, and actual providers', () =>
   assert.match(legal, /Cloudflare/);
   assert.match(legal, /Google Calendar API/);
   assert.match(legal, /non costituisce consenso promozionale/);
+  assert.doesNotMatch(legal, /Prima della pubblicazione|Il gestore deve/);
 });
 
 test('contact form minimizes data and requires notice acknowledgment', () => {
@@ -50,7 +52,6 @@ test('contact form minimizes data and requires notice acknowledgment', () => {
 
 test('availability responses expose dates without calendar event details', () => {
   const workerApi = read('src/api.js');
-  const expressApi = read('src/server.js');
 
   assert.match(workerApi, /availabilityByApartment/);
   assert.match(workerApi, /calendar\.freebusy\.query/);
@@ -59,10 +60,7 @@ test('availability responses expose dates without calendar event details', () =>
   assert.match(workerApi, /ALLOW_SHARED_APARTMENT_CALENDAR/);
   assert.match(workerApi, /new Set\(Object\.values\(calendarIds\)\)/);
   assert.doesNotMatch(workerApi, /busySlots|totalEvents|event\.summary/);
-  assert.match(expressApi, /unavailableDates: Array\.from\(unavailableDates\)/);
-  assert.doesNotMatch(expressApi, /busySlots|totalEvents|event\.summary/);
   assert.doesNotMatch(workerApi, /console\.error\('Availability API error:', error\)/);
-  assert.doesNotMatch(expressApi, /console\.error\('Calendar API error:', error\)/);
 });
 
 test('FreeBusy intervals map independently to Rome calendar dates', () => {
@@ -85,21 +83,66 @@ test('fresh OAuth tokens stored in KV override stale environment tokens', async 
   assert.deepEqual(stored, { access_token: 'new-access-token', refresh_token: 'new-refresh-token' });
 });
 
-test('availability accepts 13 displayed months and requires distinct apartment calendar IDs', async () => {
-  const request = new Request('https://store.test/api/availability?startDate=2026-09-01T00:00:00%2B02:00&endDate=2027-09-30T00:00:00%2B02:00');
-  const response = await handleAvailability(request, {});
-  assert.equal(response.status, 503);
-  assert.deepEqual((await response.json()).required, ['GOOGLE_CALENDAR_ID_ULIVO', 'GOOGLE_CALENDAR_ID_SALINE']);
+test('refreshed OAuth access tokens persist in KV without replacing the refresh token', async () => {
+  const written = new Map();
+  await persistRefreshedTokens({
+    TOKENS: { put: async (key, value) => written.set(key, value) },
+  }, { access_token: 'refreshed-access-token' }, { refresh_token: 'existing-refresh-token' });
 
-  const tooWide = new Request('https://store.test/api/availability?startDate=2026-09-01T00:00:00%2B02:00&endDate=2027-10-01T00:00:00%2B02:00');
-  const tooWideResponse = await handleAvailability(tooWide, {});
-  assert.equal(tooWideResponse.status, 400);
+  assert.equal(written.get('access_token'), 'refreshed-access-token');
+  assert.equal(written.has('refresh_token'), false);
+  assert.ok(written.has('tokens_set_at'));
+});
+
+test('availability window is calculated as 13 calendar months in Europe/Rome', () => {
+  const { startDate, endDate, windowId } = getAvailabilityDateRange(new Date('2026-10-18T12:00:00Z'));
+  assert.equal(startDate.toISOString(), '2026-09-30T22:00:00.000Z');
+  assert.equal(endDate.toISOString(), '2027-10-31T23:00:00.000Z');
+  assert.equal(windowId, '2026-10');
+});
+
+test('availability ignores caller date ranges and preserves cache-hit response headers', async () => {
+  const previousCaches = globalThis.caches;
+  let cacheKey;
+  globalThis.caches = {
+    default: {
+      match: async request => {
+        cacheKey = request.url;
+        return new Response('{"source":"cached"}', {
+          headers: {
+            'Cache-Control': 'public, max-age=300',
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Cache-Test': 'preserved',
+          },
+        });
+      },
+    },
+  };
+
+  try {
+    const request = new Request('https://store.test/api/availability?startDate=1900-01-01&endDate=2999-12-31', {
+      headers: { Origin: 'https://lapapessavacanze.com' },
+    });
+    const response = await handleAvailability(request, {
+      GOOGLE_CALENDAR_ID_ULIVO: 'ulivo@example.com',
+      GOOGLE_CALENDAR_ID_SALINE: 'saline@example.com',
+    });
+
+    assert.equal(response.status, 200);
+    assert.match(cacheKey, /window=\d{4}-\d{2}/);
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=300');
+    assert.equal(response.headers.get('x-cache-test'), 'preserved');
+    assert.equal(response.headers.get('access-control-allow-origin'), 'https://lapapessavacanze.com');
+  } finally {
+    if (previousCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = previousCaches;
+  }
 });
 
 test('contact proxy rejects oversized bodies before provider delivery', async () => {
   const request = new Request('https://store.test/api/contact', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': '20000' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': '20000', Origin: 'https://lapapessavacanze.com' },
     body: 'message=small',
   });
   const response = await handleContactSubmission(request, { WEB3FORMS_ACCESS_KEY: 'test-key' });
@@ -108,7 +151,7 @@ test('contact proxy rejects oversized bodies before provider delivery', async ()
   const streamedBody = new URLSearchParams({ email: 'guest@example.com', message: 'x'.repeat(17 * 1024) });
   const streamedRequest = new Request('https://store.test/api/contact', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://lapapessavacanze.com' },
     body: streamedBody,
   });
   const streamedResponse = await handleContactSubmission(streamedRequest, { WEB3FORMS_ACCESS_KEY: 'test-key' });
@@ -116,11 +159,94 @@ test('contact proxy rejects oversized bodies before provider delivery', async ()
 
   const missingLimiterRequest = new Request('https://store.test/api/contact', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://lapapessavacanze.com' },
     body: new URLSearchParams({ email: 'guest@example.com', message: 'Inquiry' }),
   });
   const missingLimiterResponse = await handleContactSubmission(missingLimiterRequest, { WEB3FORMS_ACCESS_KEY: 'test-key' });
   assert.equal(missingLimiterResponse.status, 503);
+});
+
+test('contact proxy rejects cross-origin and malformed booking details', async () => {
+  const body = new URLSearchParams({ email: 'guest@example.com', message: 'Stay request' });
+  const crossOrigin = await handleContactSubmission(new Request('https://store.test/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://attacker.example' },
+    body,
+  }), {});
+  assert.equal(crossOrigin.status, 403);
+
+  const invalidDates = await handleContactSubmission(new Request('https://store.test/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://lapapessavacanze.com' },
+    body: new URLSearchParams({ email: 'guest@example.com', message: 'Stay request', arrival: '2026-02-31', departure: '2026-03-03' }),
+  }), { WEB3FORMS_ACCESS_KEY: 'test-key' });
+  assert.equal(invalidDates.status, 400);
+
+  const overCapacity = await handleContactSubmission(new Request('https://store.test/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://lapapessavacanze.com' },
+    body: new URLSearchParams({ email: 'guest@example.com', message: 'Stay request', adults: '4', children: '2' }),
+  }), { WEB3FORMS_ACCESS_KEY: 'test-key' });
+  assert.equal(overCapacity.status, 400);
+});
+
+test('OAuth setup cannot be initiated publicly and configuration details stay private', async () => {
+  const request = new Request('https://lapapessavacanze.com/auth/google');
+  const unconfigured = await handleGoogleAuth(request, {});
+  assert.equal(unconfigured.status, 503);
+
+  const unauthorized = await handleGoogleAuth(request, { GOOGLE_AUTH_SETUP_TOKEN: 'setup-secret' });
+  assert.equal(unauthorized.status, 403);
+
+  const missingConfiguration = await handleGoogleAuth(new Request(request, {
+    headers: { Authorization: 'Bearer setup-secret' },
+  }), { GOOGLE_AUTH_SETUP_TOKEN: 'setup-secret' });
+  assert.equal(missingConfiguration.status, 503);
+  assert.doesNotMatch(await missingConfiguration.text(), /GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET/);
+});
+
+test('RSS cache hits preserve stored headers and apply request-specific CORS', async () => {
+  const previousCaches = globalThis.caches;
+  let cacheKey;
+  globalThis.caches = {
+    default: {
+      match: async request => {
+        cacheKey = request.url;
+        return new Response('{"events":[]}', {
+          headers: { 'Cache-Control': 'public, max-age=3600', 'X-Cache-Test': 'preserved' },
+        });
+      },
+    },
+  };
+
+  try {
+    const response = await worker.fetch(new Request('https://store.test/api/rss/today', {
+      headers: { Origin: 'https://lapapessavacanze.com' },
+    }), { CLIENT_RATE_LIMITER: { limit: async () => ({ success: true }) } }, {});
+    assert.equal(response.status, 200);
+    assert.match(cacheKey, /today$/);
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=3600');
+    assert.equal(response.headers.get('x-cache-test'), 'preserved');
+    assert.equal(response.headers.get('access-control-allow-origin'), 'https://lapapessavacanze.com');
+  } finally {
+    if (previousCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = previousCaches;
+  }
+});
+
+test('Pages deployment headers and not-found assets are safe at nested URLs', () => {
+  const headers = read('public/_headers');
+  const notFound = read('public/404.html');
+
+  assert.match(headers, /X-Content-Type-Options: nosniff/);
+  assert.match(headers, /X-Frame-Options: DENY/);
+  assert.match(headers, /Content-Security-Policy:/);
+  assert.match(headers, /\/images\/\*/);
+  assert.match(headers, /\/css\/\*/);
+  assert.match(headers, /\/js\/\*/);
+  assert.match(notFound, /href="\/css\/style\.css"/);
+  assert.match(notFound, /src="\/js\/main\.js"/);
+  assert.match(notFound, /meta name="robots" content="noindex"/);
 });
 
 test('Worker serves custom HTML for an unknown page with an actual 404 status', async () => {
@@ -172,14 +298,18 @@ test('standalone events page includes privacy controls and accessible feed state
 
   assert.match(eventsPage, /<script src="js\/main\.js"><\/script>/);
   assert.match(eventsPage, /<script src="js\/config\.js"><\/script>/);
-  assert.match(eventsPage, /fetch\(`\$\{CALENDAR_CONFIG\.API_URL\}\/api\/rss\//);
+  assert.match(eventsPage, /<script src="js\/rss-events\.js"><\/script>/);
+  assert.match(eventsPage, /href="css\/rss-events\.css"/);
   assert.match(eventsPage, /id="events-container"[^>]*aria-live="polite"/);
   assert.match(eventsPage, /aria-pressed="true"/);
   assert.match(eventsPage, /#0056b3/);
-  assert.match(eventsPage, /font-family: var\(--font-family\)/);
-  assert.match(eventsPage, /\.feed-button \{\s*min-height: 44px;/);
-  assert.match(eventsPage, /\.feed-button\.active \{\s*background: #003f4a;/);
-  assert.match(eventsPage, /\.event-link,[\s\S]*?\.attribution a \{[\s\S]*?text-decoration: underline;/);
+  assert.match(read('public/css/rss-events.css'), /\.feed-button \{\s*min-height: 44px;/);
+  assert.match(read('public/css/rss-events.css'), /\.feed-button\.active \{\s*background: #003f4a;/);
+  assert.match(read('public/js/rss-events.js'), /CALENDAR_CONFIG\.API_URL.*api\/rss/);
+  assert.match(read('public/js/rss-events.js'), /escapeAttribute/);
+  assert.match(read('public/_headers'), /script-src 'self'; style-src 'self'/);
+  assert.doesNotMatch(read('public/_headers'), /unsafe-inline/);
+  assert.doesNotMatch(eventsPage, /<style|<script>|style="/);
   assert.doesNotMatch(eventsPage, /#007bff/);
 });
 
@@ -206,6 +336,8 @@ test('RSS parser handles Worker XML, namespaces, CDATA, and one or many items', 
     { title: 'Earlier', link: 'https://example.com/earlier', description: 'First event', date: '2026-09-20', type: 'Event' },
   ]);
   assert.throws(() => parseRSSFeed('<rss><channel>'), /Invalid RSS XML format/);
+  assert.deepEqual(parseRSSFeed('<rss><channel><item><title>Unsafe</title><link>javascript:alert(1)</link></item></channel></rss>'), []);
+  assert.deepEqual(parseRSSFeed('<rss><channel><item><title>Plain HTTP</title><link>http://example.com/event</link></item></channel></rss>'), []);
 });
 
 test('Pages preview sends local API requests to the Worker dev port', () => {

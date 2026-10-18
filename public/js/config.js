@@ -16,7 +16,6 @@ const CALENDAR_CONFIG = {
         return window.location.origin;
     })(),
 
-    USE_FALLBACK: true,
     DEBUG: false,
     LOG_DATA: false,
 };
@@ -28,7 +27,7 @@ function logDebug(...args) {
     }
 }
 
-// Export for use in calendar.js
+// Export for local configuration tests.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { CALENDAR_CONFIG, logDebug };
 }

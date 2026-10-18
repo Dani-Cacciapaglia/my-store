@@ -1,346 +1,76 @@
-# 🚀 Remaining Tasks for Cloudflare Workers Migration
+# Stato attuale e attività residue
 
-This is the single consolidated task and prompt file for the Cloudflare migration. It replaces older plan/instruction documents in the repository.
+Questo documento separa ciò che il repository implementa da ciò che richiede accesso agli account Google, Cloudflare e Web3Forms o una decisione del gestore. Non inserire credenziali, token o ID sensibili in Git.
 
-This file contains all remaining tasks that require external credentials, accounts, or system changes that cannot be completed automatically. Each task includes detailed instructions and optimized prompts for execution.
+## Implementato nel codice
 
-## 📋 Prerequisites Checklist
+- Prezzi estratti in `public/js/pricing.js`, con test su pacchetto 6 notti, notti aggiuntive, stagionalità per singola notte, quinta persona e capienza.
+- Disponibilità interrogata su una finestra canonica di 13 mesi Europe/Rome calcolata dal Worker; i parametri data inviati dal browser non controllano né frammentano più la cache.
+- Cache API/RSS con header preservati correttamente.
+- Checkout selezionabile nel giorno in cui inizia il soggiorno successivo, se l'intervallo richiesto è libero.
+- Stime disponibili anche senza API live, marcate come indicative e da confermare.
+- Contatto protetto da Origin allowlist, honeypot, limiti di dimensione/traffico e validazione email, date, appartamento e ospiti.
+- Route OAuth `/auth/google` chiusa senza `GOOGLE_AUTH_SETUP_TOKEN`; la risposta pubblica non rivela nomi di variabili mancanti.
+- Link RSS limitati a HTTPS, attributi escaped nel markup eventi e cache header mantenuti.
+- Security headers e cache assets in `public/_headers`; asset della 404 root-relative.
+- Rimossi il vecchio Express server, lo script calendario legacy, il JSON catalogo dimostrativo, i dati disponibilità 2025 e il fallback API duplicato.
+- `.wrangler/` ignorato e rimosso dall'indice Git senza cancellare i dati locali.
+- Banner consenso cookie rimosso perché non risultano attive categorie opzionali; resta il link all'informativa. La pagina eventi non viene indicizzata.
+- Landmark `main`, skip link, H1 disponibilità, header mobile e target touch verificati.
 
-Before proceeding with any tasks, ensure:
-- ✅ Node.js upgraded to v22+ (current: v18.19.1)
-- ✅ Cloudflare account with Workers enabled
-- ✅ Google Cloud Console project with Calendar API enabled
-- ✅ Domain configured (optional, can use .workers.dev initially)
+## Da fare manualmente prima/dopo il deploy
 
----
+### 1. Proteggere e completare OAuth
 
-## 🔧 Task 1: Upgrade Node.js Version
+1. Nel Worker `my-store` production crea il secret `GOOGLE_AUTH_SETUP_TOKEN` con un valore casuale lungo. Non riusare password o token Cloudflare.
+2. Se la sessione Google è da inizializzare o riautorizzare, invoca `https://lapapessavacanze.com/auth/google` con header `Authorization: Bearer <token>` da uno strumento amministrativo fidato. Non mettere il token in URL, HTML, screenshot, ticket o repository.
+3. Dopo il callback verificare che `TOKENS` contenga access token, refresh token, `expiry_date` e `tokens_set_at` usando solo nomi/metadati, mai stampando i valori.
+4. Una volta autorizzato, eliminare `GOOGLE_AUTH_SETUP_TOKEN` dal Worker production per chiudere nuovamente il setup. Per una futura riautorizzazione, impostarlo temporaneamente, usarlo e rimuoverlo di nuovo.
+5. In Google Cloud verificare **Google Auth Platform > Audience**. Se l'app è `External` e `Testing`, Google può far scadere i refresh token dopo 7 giorni per questi scope. Scegliere una delle strade:
+   - passare l'app OAuth a `In production` e completare eventuali verifiche/brand assessment richiesti da Google;
+   - migrare a service account, condividendo entrambi i calendari con l'email del service account e implementando firma JWT/chiave come secret. Quest'ultima è una modifica infrastrutturale/codice separata, non attivabile senza creare e proteggere l'identità Google.
+6. Non mantenere `/auth/google` aperto senza `GOOGLE_AUTH_SETUP_TOKEN` configurato: in assenza il Worker risponde fail-closed.
 
-**Status:** BLOCKED - Wrangler requires Node.js v22.0.0 or higher
+### 2. Verificare account e segreti Cloudflare
 
-**Instructions:**
-1. Install a Node version manager (recommended: nvm or volta)
-2. Install and switch to Node.js v22+
-3. Verify installation: `node --version` should show v22.x.x
-4. Reinstall wrangler if needed: `npm install wrangler@latest`
+- Controllare che `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL`, `GOOGLE_CALENDAR_ID_ULIVO`, `GOOGLE_CALENDAR_ID_SALINE`, `WEB3FORMS_ACCESS_KEY` siano configurati nel Worker `my-store/production`, non solo in Pages o in `.env`.
+- Confermare che i due ID calendario siano distinti e che l'account OAuth possa leggerli entrambi.
+- Confermare la secret Web3Forms ruotata; la chiave storica va revocata dal dashboard del provider se non è già stato fatto.
+- Considerare ruotati eventuali token OAuth/Wrangler già committati o condivisi. Ignorare `.wrangler/` ora non revoca credenziali eventualmente esposte in passato.
+- I namespace KV configurati in `wrangler.toml` risultano già valorizzati nel repository, ma il proprietario deve verificare da dashboard che ID, binding e ambiente coincidano e che `TOKENS` production sia il namespace corretto.
 
-**Optimized Prompt:**
-```
-Upgrade Node.js to v22+ for Wrangler compatibility:
-1. Install nvm: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-2. Restart terminal and run: nvm install 22 && nvm use 22
-3. Verify: node --version (should show v22.x.x)
-4. In project directory: npm install wrangler@latest
-```
+### 3. Verificare Pages e Workers dopo la pubblicazione
 
----
+1. Confermare che Pages pubblica `public/`, incluse `public/_headers`, `/images`, `/css`, `/js` e pagine aggiornate.
+2. Confermare che il Worker `my-store` production è associato ai percorsi `/api/*` e `/auth/*` sia sul dominio apex sia su `www`.
+3. Verificare redirect HTTPS e host canonico (`www` o apex) nel pannello Cloudflare; il codice assume `https://lapapessavacanze.com`.
+4. Eseguire un test reale del calendario e un invio del form con un messaggio di prova concordato, poi verificare la ricezione senza esporre contenuti o segreti nei log.
+5. Verificare il feed eventi sul dominio e confermare che la policy CSP Pages consente le funzioni inline della pagina legacy `rss-events.html`. La CSP in `_headers` consente temporaneamente script/style inline per compatibilità; spostare gli inline in file dedicati è la strada per restringerla.
+6. Inviare `https://lapapessavacanze.com/sitemap.xml` a Search Console e controllare Pages/Worker headers con browser devtools o scanner dopo il deploy.
 
-## 🔐 Task 2: Authenticate with Cloudflare
+### 4. Decisioni commerciali/legali da confermare
 
-**Status:** BLOCKED - Required for all Wrangler operations
+- **Tariffe:** il codice assume che il prezzo pacchetto copra le prime 6 notti e le successive siano conteggiate alla tariffa giornaliera esistente, applicando l'alta stagione alle singole notti. Confermare per iscritto questa regola, la fascia bambini, gli extra e se il supplemento quinto ospite è cumulabile col prezzo pacchetto. Il preventivo resta indicativo finché non approvato dal gestore.
+- **Soggiorno minimo:** resta il minimo di 3 notti per soggiorni che includono giugno-agosto; confermare che valga anche per le tariffe miste.
+- **ID CIN e dati del titolare:** inserire CIN, denominazione legale, eventuale partita IVA e tempi di conservazione approvati da consulente/gestore. Non sono stati inventati o pubblicati valori mancanti.
+- **Geografia e schede:** confermare distanze reali, contenuti e orari dei ristoranti, profilo Google Business Profile e diritti/consensi per recensioni e foto prima di aggiungerli.
+- **Accesso admin OAuth:** il secret `GOOGLE_AUTH_SETUP_TOKEN` va distribuito fuori banda e rimosso quando non serve; per protezione più forte applicare Cloudflare Access a una route/admin workflow o adottare service account.
 
-**Instructions:**
-1. Ensure Node.js v22+ is installed
-2. Run `wrangler login` in project directory
-3. Follow browser authentication flow
-4. Verify with `wrangler whoami`
+## Note operative
 
-**Optimized Prompt:**
-```
-Authenticate Wrangler with Cloudflare:
-1. cd /home/daniele/Desktop/my-store
-2. wrangler login
-3. Complete browser authentication
-4. Verify: wrangler whoami
-```
+- Il feed “oggi” del Comune risponde sia al vecchio path `/it/it/` sia a quello canonico `/it/`; il codice ora usa `/it/`.
+- `calendar.css` è ancora usato da `availability.html` e non è codice morto.
+- La pagina eventi resta disponibile ma `noindex, follow` e non è più inclusa in sitemap.
+- Le immagini diverse dalla hero non sono state convertite in blocco: prima va controllata la resa visiva di ciascun asset.
+- Le implementazioni di service-account/JWT, Turnstile, pulizia completa di `style.css`, static rendering delle schede appartamento, WebP di tutta la libreria e traduzioni sono fuori da questa modifica. Le nuove lingue sono state escluse come richiesto.
 
----
+## Comandi di verifica
 
-## 🗄️ Task 3: Create KV Namespaces
-
-**Status:** BLOCKED - Required for token storage and static files
-
-**Instructions:**
-1. Complete Task 2 first
-2. Create TOKENS namespace for OAuth tokens
-3. Create STATIC_FILES namespace for static assets
-4. Create RSS_CACHE namespace for daily RSS caching
-5. Update wrangler.toml with actual namespace IDs
-
-**Development Namespaces (with --preview flag):**
-- TOKENS: `wrangler kv:namespace create "TOKENS" --preview`
-- STATIC_FILES: `wrangler kv:namespace create "STATIC_FILES" --preview`
-- RSS_CACHE: `wrangler kv:namespace create "RSS_CACHE" --preview`
-
-**Production Namespaces (without --preview flag):**
-- TOKENS: `wrangler kv:namespace create "TOKENS"`
-- STATIC_FILES: `wrangler kv:namespace create "STATIC_FILES"`
-- RSS_CACHE: `wrangler kv:namespace create "RSS_CACHE"`
-
-**Optimized Prompt:**
-```
-Create KV namespaces for development:
-1. cd /home/daniele/Desktop/my-store
-2. wrangler kv:namespace create "TOKENS" --preview
-3. wrangler kv:namespace create "STATIC_FILES" --preview
-4. wrangler kv:namespace create "RSS_CACHE" --preview
-5. Copy the returned IDs and update wrangler.toml [env.development] section
-6. Replace all REPLACE_WITH_* IDs with actual IDs
-```
-
----
-
-## 🌐 Task 4: Set Up Google OAuth Credentials
-
-**Status:** BLOCKED - Required for Calendar API integration
-
-**Instructions:**
-1. Go to Google Cloud Console: https://console.cloud.google.com/
-2. Create/select a project
-3. Enable Google Calendar API
-4. Create OAuth 2.0 credentials (Web application)
-5. Set authorized redirect URIs:
-   - Development: `http://localhost:8787/auth/google/callback` (Wrangler dev server)
-   - Production: `https://your-domain.workers.dev/auth/google/callback`
-6. Note down: Client ID, Client Secret
-
-**Optimized Prompt:**
-```
-Set up Google OAuth for Calendar API:
-1. Go to https://console.cloud.google.com/
-2. Create/select project "my-store-calendar"
-3. Enable APIs: Google Calendar API
-4. Create Credentials → OAuth 2.0 Client ID → Web application
-5. Authorized redirect URIs:
-   - http://localhost:8787/auth/google/callback (dev)
-   - https://my-store.your-subdomain.workers.dev/auth/google/callback (prod)
-6. Copy Client ID and Client Secret
-```
-
----
-
-## 🧩 Task 5: Configure Cloudflare Pages Hybrid Deployment for Static Files
-
-**Status:** BLOCKED - Recommended before production deployment.
-
-**Instructions:**
-1. Decide to use Cloudflare Pages for `public/` and Cloudflare Workers for `/auth/*` and `/api/*`.
-2. Connect the GitHub repository `Dani-Cacciapaglia/my-store` to Cloudflare Pages.
-3. Set the Pages build command to:
-   - `npm run build` (or leave empty if no build step is required)
-4. Set the publish directory to:
-   - `public/`
-5. Add required environment variables for Pages or Workers if needed:
-   - `GOOGLE_CLIENT_ID`
-   - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_REDIRECT_URL`
-   - `GOOGLE_CALENDAR_ID_ULIVO`
-   - `GOOGLE_CALENDAR_ID_SALINE`
-   - `WEB3FORMS_ACCESS_KEY` (rotated secret)
-6. Confirm Pages serves static files while Workers handles `/auth/*` and `/api/*`.
-
-**Optimized Prompt:**
-```
-Configure Cloudflare Pages for static assets and hybrid Worker routing:
-1. Connect GitHub repo Dani-Cacciapaglia/my-store to Cloudflare Pages
-2. Set publish directory: public/
-3. Set build command: npm run build
-4. Configure environment variables needed by the site
-5. Use Cloudflare Workers for /auth/* and /api/* only
-6. Keep public/ static files unchanged and served by Pages
-```
-
----
-
-## ⚙️ Task 6: Configure Environment Variables
-
-**Status:** BLOCKED - Required after Tasks 3 & 4 completion
-
-**Instructions:**
-1. Complete Tasks 3 & 4 first
-2. Set secrets in Cloudflare Dashboard or via wrangler
-3. Required variables:
-   - GOOGLE_CLIENT_ID (from Task 4)
-   - GOOGLE_CLIENT_SECRET (from Task 4)
-   - GOOGLE_REDIRECT_URL (matches Google Console)
-   - GOOGLE_CALENDAR_ID_ULIVO (calendar for Appartamento Ulivo)
-   - GOOGLE_CALENDAR_ID_SALINE (calendar for Appartamento Saline)
-   - WEB3FORMS_ACCESS_KEY (rotated Web3Forms key)
-
-**Using Wrangler CLI:**
 ```bash
-wrangler secret put GOOGLE_CLIENT_ID
-wrangler secret put GOOGLE_CLIENT_SECRET
-wrangler secret put GOOGLE_REDIRECT_URL
-npx wrangler secret put GOOGLE_CALENDAR_ID_ULIVO --env production
-npx wrangler secret put GOOGLE_CALENDAR_ID_SALINE --env production
-npx wrangler secret put WEB3FORMS_ACCESS_KEY --env production
+npm test
+npm audit --audit-level=high
+npx wrangler whoami
+npx wrangler secret list --env production
 ```
 
-**Optimized Prompt:**
-```
-Set Cloudflare environment variables:
-1. cd /home/daniele/Desktop/my-store
-2. wrangler secret put GOOGLE_CLIENT_ID (paste from Google Console)
-3. wrangler secret put GOOGLE_CLIENT_SECRET (paste from Google Console)
-4. wrangler secret put GOOGLE_REDIRECT_URL
-   - Dev: http://localhost:8787/auth/google/callback
-   - Prod: https://my-store.your-subdomain.workers.dev/auth/google/callback
-5. Set distinct apartment calendar IDs and the rotated Web3Forms key in Worker production secrets.
-```
-
----
-
-## 🧪 Task 7: Local Testing & Validation
-
-**Status:** BLOCKED - Requires Tasks 1-6 completion
-
-**Instructions:**
-1. Complete all prerequisites
-2. Start local development server
-3. Test OAuth flow: visit /auth/google
-4. Test API endpoints: /api/availability
-5. Test static file serving
-
-**Commands:**
-```bash
-npm run dev  # Starts Wrangler dev server on localhost:8787
-```
-
-**Test URLs:**
-- Home: http://localhost:8787/
-- Auth: http://localhost:8787/auth
-- API: http://localhost:8787/api/availability?startDate=2024-01-01T00:00:00Z&endDate=2024-12-31T23:59:59Z
-
-**Optimized Prompt:**
-```
-Test local development setup:
-1. cd /home/daniele/Desktop/my-store
-2. npm run dev
-3. In browser, test:
-   - http://localhost:8787/ (should show index.html)
-   - http://localhost:8787/auth (should show auth page)
-   - http://localhost:8787/auth/google (should redirect to Google)
-4. After OAuth: http://localhost:8787/api/availability?startDate=2024-01-01T00:00:00Z&endDate=2024-12-31T23:59:59Z
-```
-
----
-
-## 🚀 Task 8: Production Deployment
-
-**Status:** BLOCKED - Requires Tasks 1-7 completion
-
-**Instructions:**
-1. Complete local testing successfully
-2. Update wrangler.toml production KV IDs (from Task 3)
-3. Deploy to production
-4. Configure custom domain (optional)
-5. Test production endpoints
-
-**Commands:**
-```bash
-wrangler deploy  # Deploy to production
-```
-
-**Post-deployment:**
-- Update Google Console redirect URI if using custom domain
-- Test OAuth flow in production
-- Verify API responses
-
-**Optimized Prompt:**
-```
-Deploy to production:
-1. cd /home/daniele/Desktop/my-store
-2. Update wrangler.toml [env.production] KV IDs with production namespace IDs
-3. wrangler deploy
-4. Test production URL: https://my-store.your-subdomain.workers.dev/
-5. Update Google Console redirect URI if needed
-6. Test OAuth: https://my-store.your-subdomain.workers.dev/auth/google
-```
-
----
-
-## 📋 Execution Order
-
-Execute tasks in this exact order:
-
-1. **Task 1** → Node.js upgrade
-2. **Task 2** → Cloudflare authentication  
-3. **Task 3** → KV namespace creation
-4. **Task 4** → Google OAuth setup
-5. **Task 5** → Environment variables
-6. **Task 6** → Local testing
-7. **Task 7** → Production deployment
-
-## 🔍 Validation Checklist
-
-After completing all tasks, verify:
-
-- [ ] `wrangler whoami` shows authenticated account
-- [ ] `wrangler kv:namespace list` shows TOKENS and STATIC_FILES
-- [ ] Local dev server starts without errors
-- [ ] OAuth flow completes successfully
-- [ ] API endpoints return valid JSON responses
-- [ ] Static files load correctly
-- [ ] Production deployment succeeds
-- [ ] Production URLs work as expected
-
-## 🔐 Security Review & Remediation Checklist
-
-**Status:** IN PROGRESS - Review and rotate secrets regularly.
-
-**What was hardened in this pass:**
-1. Added security headers such as CSP, `X-Content-Type-Options`, `Referrer-Policy`, and `X-Frame-Options`.
-2. Sanitized requested asset paths to prevent traversal-style access and reject malformed requests.
-3. Validated API date parameters and limited the supported range to one year.
-4. Restricted the debug endpoint so it is not exposed by default.
-5. Reduced the amount of internal error detail returned to clients during OAuth and API failures.
-
-**Recommended follow-up actions:**
-1. Rotate the Google OAuth client secret and any exposed refresh/access tokens immediately if they were ever shared or committed.
-2. Store production secrets in Cloudflare secrets or the Pages/Workers dashboard rather than relying on local `.env` files.
-3. Review the deployed CSP in a browser and adjust if any legitimate resource is being blocked.
-4. Run `npm audit` and `node --test tests/cloudflare-config.test.js` regularly after dependency updates.
-5. If the site will receive public traffic, enable Cloudflare WAF / rate limiting / bot management on the zone where the project is hosted.
-
-**Optimized Prompt:**
-```
-Perform a security review for the Cloudflare deployment:
-1. Rotate all exposed Google OAuth secrets and tokens.
-2. Confirm that Cloudflare secrets and environment variables are set for production.
-3. Review the Worker response headers and adjust CSP as needed.
-4. Enable Cloudflare security protections such as WAF, rate limiting, and bot management if available.
-5. Re-run dependency and regression checks before publishing further changes.
-```
-
----
-
-## 🆘 Troubleshooting
-
-**Common Issues:**
-
-1. **"Wrangler requires Node.js v22"**
-   - Solution: Complete Task 1
-
-2. **"Not authenticated"**
-   - Solution: Complete Task 2
-
-3. **"KV namespace not found"**
-   - Solution: Complete Task 3, update wrangler.toml
-
-4. **"Invalid OAuth redirect URI"**
-   - Solution: Ensure redirect URI matches Google Console exactly
-
-5. **"Calendar API not enabled"**
-   - Solution: Enable Calendar API in Google Cloud Console
-
-**Debug Commands:**
-```bash
-wrangler tail  # View production logs
-wrangler kv:key list --namespace-id YOUR_TOKENS_ID  # Check stored tokens
-```
-
----
-
-*Generated on: May 13, 2026*
-*Migration Status: Phases 1-4 Complete, Phase 5 Blocked by External Dependencies*
+`npm test` verifica il codice in locale. I comandi Wrangler e le verifiche Google/Cloudflare richiedono autenticazione e devono essere eseguiti/approvati dal proprietario dell'account.

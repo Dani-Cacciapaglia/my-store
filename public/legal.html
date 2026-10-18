@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Salta al contenuto</a>
     <header class="header-transparent">
         <div class="header-content">
             <a href="index.html" class="logo">La Papessa</a>
@@ -17,7 +18,8 @@
             <nav class="main-nav" id="main-nav" aria-label="Navigazione principale">
                 <ul class="nav-links">
                     <li><a href="index.html">Home</a></li>
-                    <li><a href="products.html">Alloggi</a></li>
+                    <li><a href="products.html">Panoramica</a></li>
+                    <li><a href="about.html">Chi siamo</a></li>
                     <li><a href="availability.html">Disponibilit&agrave;</a></li>
                     <li><a href="contact.html">Contatti</a></li>
                 </ul>
@@ -25,7 +27,7 @@
         </div>
     </header>
 
-    <main class="legal-content">
+    <main id="main-content" class="legal-content" tabindex="-1">
         <h1>Informazioni legali</h1>
         <p class="legal-updated">Ultimo aggiornamento: 28 settembre 2026</p>
 
@@ -35,7 +37,6 @@
 
             <h3>Titolare e contatti</h3>
             <p>Il sito &egrave; gestito da La Papessa, Via Sospiri 12, 48015 Savio (RA), Italia. Per richieste sui dati personali: <a href="mailto:papessavacanze@gmail.com">papessavacanze@gmail.com</a>.</p>
-            <p class="legal-action">Prima della pubblicazione, il gestore deve integrare qui la denominazione legale completa e, se applicabile, la partita IVA del titolare, e indicare tempi di conservazione concreti. Il nome commerciale da solo potrebbe non identificare in modo sufficiente il titolare ai sensi del GDPR.</p>
 
             <h3>Dati, finalit&agrave; e base giuridica</h3>
             <ul>
@@ -47,7 +48,7 @@
 
             <h3>Destinatari e servizi</h3>
             <p>Il modulo invia i dati al nostro Worker Cloudflare, che inoltra il messaggio a Web3Forms per recapitarlo al gestore. Il Worker applica limiti al traffico prima dell'inoltro. Il sito &egrave; distribuito tramite Cloudflare. Le richieste di disponibilit&agrave; usano Google Calendar API tramite il servizio del gestore; Google non riceve i dati inseriti nel modulo contatti attraverso questa funzione. La pagina degli eventi pu&ograve; ricevere contenuti pubblici dai feed RSS dell'Ufficio Turismo del Comune di Cervia; questa richiesta &egrave; effettuata dal servizio del sito. Questi fornitori trattano dati secondo i propri termini e informative: <a href="https://web3forms.com/privacy" rel="noopener noreferrer">Web3Forms</a>, <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Cloudflare</a> e <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google</a>.</p>
-            <p>I dati del modulo possono essere trattati fuori dallo Spazio economico europeo in base alle modalit&agrave; e alle garanzie adottate dal fornitore. Il gestore deve verificare e documentare le condizioni contrattuali e le garanzie di trasferimento applicabili a Web3Forms e agli altri fornitori prima di raccogliere richieste reali.</p>
+            <p>Alcuni fornitori possono trattare dati fuori dallo Spazio economico europeo. Consulta le informative dei fornitori per le informazioni aggiornate sui trattamenti e sulle misure applicate.</p>
 
             <h3>Conservazione e diritti</h3>
             <p>Le richieste sono conservate per il tempo necessario a rispondere e gestire l'eventuale rapporto, poi cancellate salvo obblighi di legge o necessit&agrave; di tutela dei diritti. I log tecnici seguono i tempi stabiliti dal fornitore di hosting. Per conoscere o esercitare i diritti di accesso, rettifica, cancellazione, limitazione, opposizione o portabilit&agrave; (quando applicabile), scrivi all'indirizzo email sopra indicato. Puoi inoltre proporre reclamo al <a href="https://www.garanteprivacy.it/" rel="noopener noreferrer">Garante per la protezione dei dati personali</a>.</p>
@@ -65,10 +66,8 @@
         <section id="cookies" aria-labelledby="cookies-title">
             <h2 id="cookies-title">Informativa cookie e archiviazione locale</h2>
             <p>Il sito non installa cookie di profilazione, pubblicitari o di analisi e non carica SDK pubblicitari o di tracciamento. Le pagine pubbliche non caricano script di terze parti. Web3Forms viene contattato solo quando invii il modulo; Google Calendar viene interrogato dal nostro servizio solo quando carichi il calendario.</p>
-            <p>Il preventivatore usa <code>sessionStorage</code> per trasferire temporaneamente al modulo la selezione di soggiorno nella scheda corrente; la selezione viene rimossa dopo il trasferimento. La scelta cookie viene ricordata in <code>localStorage</code> sul dispositivo. Questi strumenti non sono cookie HTTP e non vengono usati per tracciarti. L'hosting e i fornitori possono usare strumenti tecnici propri per erogare o proteggere i rispettivi servizi: consulta le informative dei fornitori nella sezione privacy.</p>
-            <p>Puoi cancellare i dati di archiviazione locale dalle impostazioni del browser. Puoi riaprire le preferenze in qualsiasi momento:</p>
-            <button type="button" class="cookie-settings-button" id="open-cookie-settings">Preferenze cookie</button>
-            <p id="cookie-settings" class="legal-small">Le preferenze non limitano l'accesso al sito. Al momento non sono attive categorie opzionali di cookie o strumenti di tracciamento.</p>
+            <p>Il preventivatore usa <code>sessionStorage</code> per trasferire temporaneamente al modulo la selezione di soggiorno nella scheda corrente; la selezione viene rimossa dopo il trasferimento. Questo strumento non è un cookie HTTP e non viene usato per tracciarti. Il sito non offre categorie opzionali di cookie o strumenti di analisi. L'hosting e i fornitori possono usare strumenti tecnici propri per erogare o proteggere i rispettivi servizi: consulta le informative dei fornitori nella sezione privacy.</p>
+            <p>Puoi cancellare i dati di archiviazione locale dalle impostazioni del browser.</p>
         </section>
     </main>
 
@@ -95,7 +94,6 @@
                     <a href="/legal.html#privacy">Privacy</a>
                     <a href="/legal.html#terms">Condizioni d’uso</a>
                     <a href="/legal.html#cookies">Cookie</a>
-                    <button type="button" class="cookie-preferences-link">Preferenze cookie</button>
                 </nav>
             </div>
         </div>

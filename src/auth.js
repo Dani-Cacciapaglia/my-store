@@ -11,13 +11,23 @@ import { initGoogleCalendar } from './utils.js';
  */
 export async function handleGoogleAuth(request, env) {
   try {
+    const setupToken = env.GOOGLE_AUTH_SETUP_TOKEN;
+    const authorization = request.headers.get('Authorization') || '';
+    const providedToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    if (!setupToken || !providedToken || providedToken !== setupToken) {
+      return new Response(JSON.stringify({ error: 'OAuth setup is not authorized' }), {
+        status: setupToken ? 403 : 503,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', ...getCorsHeaders(request) },
+      });
+    }
+
     // Validate environment variables
     const validation = validateGoogleEnv(env);
     if (validation) {
       return new Response(
-        JSON.stringify({ error: validation }),
+        JSON.stringify({ error: 'OAuth configuration is incomplete' }),
         {
-          status: 500,
+          status: 503,
           headers: {
             'Content-Type': 'application/json',
             ...getCorsHeaders(request),
@@ -157,6 +167,7 @@ export async function handleGoogleCallback(request, env) {
     // Store tokens in Cloudflare KV
     await env.TOKENS.put('access_token', tokens.access_token);
     await env.TOKENS.put('refresh_token', tokens.refresh_token);
+    if (tokens.expiry_date) await env.TOKENS.put('expiry_date', String(tokens.expiry_date));
     await env.TOKENS.put('tokens_set_at', new Date().toISOString());
     console.log('✓ Tokens stored in KV');
 

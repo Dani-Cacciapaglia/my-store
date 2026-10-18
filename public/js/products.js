@@ -51,14 +51,15 @@ function loadProducts() {
 
     if (!productGrid) return;
 
-    productGrid.innerHTML = products.map(product => `
+        if (!productGrid.querySelector('.card-link[data-product-id]')) {
+            productGrid.innerHTML = products.map(product => `
         <article class="feature-card">
             <div class="card-image">
                 <img src="${product.image}" alt="${product.name}" class="product-image">
             </div>
             <div class="card-content">
-                <p class="card-eyebrow">${product.name}</p>
-                <p class="card-price">${product.priceLabel}</p>
+                <h2 class="card-title">${product.name}</h2>
+                ${product.priceLabel ? `<p class="card-price">${product.priceLabel}</p>` : ''}
                 <p class="card-summary">${product.summary}</p>
                 <p class="card-meta">${product.meta}</p>
                 <button class="card-link" type="button" data-product-id="${product.id}">
@@ -66,7 +67,8 @@ function loadProducts() {
                 </button>
             </div>
         </article>
-    `).join('');
+            `).join('');
+        }
 
     productGrid.querySelectorAll('.card-link').forEach(button => {
         button.addEventListener('click', () => openProductDetail(Number(button.dataset.productId)));

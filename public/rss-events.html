@@ -3,148 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>La Papessa | Feed RSS</title>
+    <meta name="robots" content="noindex, follow">
+    <title>La Papessa | Cervia Events</title>
     <link rel="stylesheet" href="css/style.css">
-    <style>
-        body {
-            font-family: var(--font-family);
-            line-height: var(--body-line-height);
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-            background: #f5f5f5;
-        }
-        .header {
-            text-align: center;
-            background: linear-gradient(135deg, #164a45 0%, #236b5e 100%);
-            color: white;
-            padding: 40px 20px;
-            border-radius: 10px;
-            margin-bottom: 30px;
-        }
-        .feed-selector {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 20px;
-            flex-wrap: wrap;
-        }
-        .feed-button {
-            min-height: 44px;
-            padding: 10px 20px;
-            background: #0056b3;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: background 0.3s;
-        }
-        .feed-button:hover {
-            background: #00447a;
-        }
-        .feed-button.active {
-            background: #003f4a;
-        }
-        .event-link,
-        .attribution a {
-            text-decoration: underline;
-            text-underline-offset: 0.15em;
-        }
-        .loading {
-            text-align: center;
-            padding: 40px;
-            color: #666;
-        }
-        .events-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-            gap: 20px;
-        }
-        .event-card {
-            background: white;
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            transition: transform 0.2s;
-        }
-        .event-card:hover {
-            transform: translateY(-5px);
-        }
-        .event-title {
-            font-size: 18px;
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 10px;
-        }
-        .event-date {
-            color: #0056b3;
-            font-weight: 500;
-            margin-bottom: 10px;
-        }
-        .event-description {
-            color: #666;
-            line-height: 1.5;
-            margin-bottom: 15px;
-        }
-        .event-link {
-            display: inline-block;
-            color: #0056b3;
-            text-decoration: none;
-            font-weight: 500;
-        }
-        .event-link:hover {
-            text-decoration: underline;
-        }
-        .attribution {
-            text-align: center;
-            margin-top: 40px;
-            padding: 20px;
-            background: #e9ecef;
-            border-radius: 5px;
-            font-size: 14px;
-            color: #666;
-        }
-        .error {
-            text-align: center;
-            padding: 40px;
-            color: #842029;
-            background: #f8d7da;
-            border-radius: 5px;
-            margin: 20px 0;
-        }
-        .feed-button:focus-visible,
-        .event-link:focus-visible,
-        .attribution a:focus-visible {
-            outline: 3px solid #005fcc;
-            outline-offset: 3px;
-        }
-        @media (max-width: 480px) {
-            .events-grid {
-                grid-template-columns: minmax(0, 1fr);
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="css/rss-events.css">
 </head>
-<body>
-    <div class="header">
-        <h1>🌊 Cervia Events</h1>
-        <p>Discover events in Cervia, Milano Marittima, Pinarella & Tagliata</p>
-        <p style="font-size:0.95rem; color:#dcdce0; margin-top: 10px;">Updated once per day from Comune di Cervia RSS feeds and cached for faster page loading.</p>
-    </div>
+<body class="events-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <main id="main-content" tabindex="-1">
+        <header class="events-header">
+            <h1>Cervia Events</h1>
+            <p>Discover events in Cervia, Milano Marittima, Pinarella &amp; Tagliata</p>
+            <p class="header-note">Updated daily from Comune di Cervia Tourism Office RSS feeds.</p>
+        </header>
 
-    <div class="feed-selector">
-        <button class="feed-button active" data-feed="today" aria-pressed="true">Today's Events</button>
-        <button class="feed-button" data-feed="all" aria-pressed="false">All Events</button>
-        <button class="feed-button" data-feed="major" aria-pressed="false">Major Events</button>
-    </div>
+        <nav class="feed-selector" aria-label="Event categories">
+            <button class="feed-button active" type="button" data-feed="today" aria-pressed="true">Today's events</button>
+            <button class="feed-button" type="button" data-feed="all" aria-pressed="false">All events</button>
+            <button class="feed-button" type="button" data-feed="major" aria-pressed="false">Major events</button>
+        </nav>
 
-    <div id="loading" class="loading" role="status" aria-live="polite">Loading events...</div>
-    <div id="error" class="error" role="alert" style="display: none;"></div>
-    <div id="events-container" class="events-grid" aria-live="polite"></div>
+        <div id="loading" class="loading" role="status" aria-live="polite">Loading events...</div>
+        <div id="error" class="error" role="alert" hidden></div>
+        <div id="events-container" class="events-grid" aria-live="polite"></div>
 
-    <div class="attribution">
-        Events data provided by <a href="https://www.turismo.comunecervia.it" target="_blank" rel="noopener noreferrer">Comune di Cervia Tourism Office</a><br>
-        <small>Last updated: <span id="last-updated"></span></small>
-    </div>
+        <div class="attribution">
+            Events provided by <a href="https://www.turismo.comunecervia.it" target="_blank" rel="noopener noreferrer">Comune di Cervia Tourism Office</a><br>
+            <small>Last updated: <span id="last-updated"></span></small>
+        </div>
+    </main>
 
     <footer class="site-footer">
         <div class="footer-content">
@@ -153,10 +40,10 @@
                     <a class="footer-logo" href="/">La Papessa</a>
                     <p>Savio (RA), Romagna</p>
                 </div>
-                <nav class="footer-nav" aria-label="Esplora il sito">
-                    <a href="/products.html">Gli alloggi</a>
-                    <a href="/availability.html">Disponibilit&agrave;</a>
-                    <a href="/guida-romagna.html">Guida alla Romagna</a>
+                <nav class="footer-nav" aria-label="Explore the site">
+                    <a href="/products.html">Apartments</a>
+                    <a href="/availability.html">Availability</a>
+                    <a href="/guida-romagna.html">Romagna guide</a>
                 </nav>
                 <div class="footer-contact">
                     <a href="mailto:papessavacanze@gmail.com">papessavacanze@gmail.com</a>
@@ -165,111 +52,16 @@
             </div>
             <div class="footer-bottom">
                 <p class="footer-copyright">&copy; La Papessa</p>
-                <nav class="legal-footer-links" aria-label="Informazioni legali e privacy">
+                <nav class="legal-footer-links" aria-label="Legal and privacy information">
                     <a href="/legal.html#privacy">Privacy</a>
-                    <a href="/legal.html#terms">Condizioni d’uso</a>
-                    <a href="/legal.html#cookies">Cookie</a>
-                    <button type="button" class="cookie-preferences-link">Preferenze cookie</button>
+                    <a href="/legal.html#terms">Terms</a>
+                    <a href="/legal.html#cookies">Cookies</a>
                 </nav>
             </div>
         </div>
     </footer>
-
     <script src="js/config.js"></script>
     <script src="js/main.js"></script>
-    <script>
-        // RSS Feed URLs
-        const RSS_FEEDS = {
-            today: 'https://www.turismo.comunecervia.it/it/it/eventi/manifestazioni-e-iniziative/cosa-fare-e-vedere-oggi/RSS',
-            all: 'https://www.turismo.comunecervia.it/it/eventi/manifestazioni-e-iniziative/tutti-gli-eventi/RSS',
-            major: 'https://www.turismo.comunecervia.it/it/eventi/manifestazioni-e-iniziative/I-grandi-eventi/RSS'
-        };
-
-        let currentFeed = 'today';
-
-        // Load RSS feed and parse it
-        async function loadFeed(feedType) {
-            currentFeed = feedType;
-
-            // Update button states
-            document.querySelectorAll('.feed-button').forEach(btn => {
-                const active = btn.dataset.feed === feedType;
-                btn.classList.toggle('active', active);
-                btn.setAttribute('aria-pressed', String(active));
-            });
-            // Show loading
-            document.getElementById('loading').style.display = 'block';
-            document.getElementById('error').style.display = 'none';
-            document.getElementById('events-container').innerHTML = '';
-
-            try {
-                const response = await fetch(`${CALENDAR_CONFIG.API_URL}/api/rss/${feedType}`);
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-                }
-
-                const data = await response.json();
-                displayEvents(data.events);
-                document.getElementById('last-updated').textContent = new Date().toLocaleString();
-
-            } catch (error) {
-                console.error('Error loading RSS feed:', error);
-                document.getElementById('error').style.display = 'block';
-                document.getElementById('error').textContent = `Error loading events: ${error.message}`;
-            } finally {
-                document.getElementById('loading').style.display = 'none';
-            }
-        }
-
-        // Display events in the grid
-        function displayEvents(events) {
-            const container = document.getElementById('events-container');
-
-            if (events.length === 0) {
-                container.innerHTML = '<div class="event-card"><p>No events found for this category.</p></div>';
-                return;
-            }
-
-            container.innerHTML = events.map(event => `
-                <div class="event-card">
-                    <div class="event-title">${escapeHtml(event.title)}</div>
-                    <div class="event-date">${formatDate(event.date)}</div>
-                    <div class="event-description">${escapeHtml(event.description)}</div>
-                    <a href="${event.link}" target="_blank" rel="noopener noreferrer" class="event-link">Learn More →</a>
-                </div>
-            `).join('');
-        }
-
-        // Format date for display
-        function formatDate(dateString) {
-            try {
-                const date = new Date(dateString);
-                return date.toLocaleDateString('en-US', {
-                    weekday: 'long',
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric'
-                });
-            } catch (e) {
-                return dateString;
-            }
-        }
-
-        // Escape HTML to prevent XSS
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        document.querySelectorAll('.feed-button').forEach(button => {
-            button.addEventListener('click', () => loadFeed(button.dataset.feed));
-        });
-
-        // Load initial feed
-        document.addEventListener('DOMContentLoaded', () => {
-            loadFeed('today');
-        });
-    </script>
+    <script src="js/rss-events.js"></script>
 </body>
 </html>

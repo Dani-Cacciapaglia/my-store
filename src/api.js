@@ -1,9 +1,9 @@
 /**
  * 📊 API Endpoints
- * Handles Google Calendar availability and fallback data
+ * Handles Google Calendar availability and contact submissions
  */
 
-import { getCorsHeaders, initGoogleCalendar, parseAndValidateDateParam } from './utils.js';
+import { getCorsHeaders, initGoogleCalendar } from './utils.js';
 
 const ROME_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Rome',
@@ -16,6 +16,33 @@ const ROME_MONTH_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
   month: '2-digit',
 });
+const ROME_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Rome',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function romeMidnight(year, month, day) {
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  const localParts = ROME_TIME_FORMATTER.formatToParts(new Date(utcMidnight));
+  const hour = Number(localParts.find(part => part.type === 'hour').value);
+  const minute = Number(localParts.find(part => part.type === 'minute').value);
+  const second = Number(localParts.find(part => part.type === 'second').value);
+  const offset = ((hour * 60 + minute) * 60 + second) * 1000;
+  return new Date(utcMidnight - offset);
+}
+
+export function getAvailabilityDateRange(now = new Date()) {
+  const [year, month] = ROME_MONTH_FORMATTER.format(now).split('-').map(Number);
+  const endMonth = new Date(Date.UTC(year, month - 1 + 13, 1));
+  return {
+    startDate: romeMidnight(year, month, 1),
+    endDate: romeMidnight(endMonth.getUTCFullYear(), endMonth.getUTCMonth() + 1, 1),
+    windowId: `${year}-${String(month).padStart(2, '0')}`,
+  };
+}
 
 export function datesFromBusyPeriods(periods = []) {
   const dates = new Set();
@@ -63,10 +90,9 @@ function jsonResponse(body, status, request, cacheControl = 'no-store') {
   });
 }
 
-function getAvailabilityCacheRequest(startDate, endDate) {
+function getAvailabilityCacheRequest(windowId) {
   const cacheUrl = new URL('https://availability-cache.invalid/api/availability');
-  cacheUrl.searchParams.set('startDate', new Date(startDate).toISOString());
-  cacheUrl.searchParams.set('endDate', new Date(endDate).toISOString());
+  cacheUrl.searchParams.set('window', windowId);
   return new Request(cacheUrl);
 }
 
@@ -79,74 +105,7 @@ export async function handleAvailability(request, env) {
   }
 
   try {
-    const url = new URL(request.url);
-    const startDate = url.searchParams.get('startDate');
-    const endDate = url.searchParams.get('endDate');
-
-    if (!startDate || !endDate) {
-      return new Response(
-        JSON.stringify({
-          error: 'Missing required parameters',
-          required: ['startDate', 'endDate'],
-          example: '/api/availability?startDate=2025-01-01T00:00:00Z&endDate=2025-12-31T23:59:59Z',
-        }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
-    }
-
-    let parsedStartDate;
-    let parsedEndDate;
-
-    try {
-      parsedStartDate = parseAndValidateDateParam(startDate, 'startDate');
-      parsedEndDate = parseAndValidateDateParam(endDate, 'endDate');
-    } catch (error) {
-      return new Response(
-        JSON.stringify({ error: error.message }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
-    }
-
-    if (parsedEndDate <= parsedStartDate) {
-      return new Response(
-        JSON.stringify({ error: 'endDate must be after startDate' }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
-    }
-
-    const startMonth = ROME_MONTH_FORMATTER.format(parsedStartDate).split('-').map(Number);
-    const endMonth = ROME_MONTH_FORMATTER.format(parsedEndDate).split('-').map(Number);
-    const monthRange = (endMonth[0] - startMonth[0]) * 12 + endMonth[1] - startMonth[1];
-    if (monthRange < 0 || monthRange > 12) {
-      return new Response(
-        JSON.stringify({ error: 'Date range exceeds the supported maximum of 13 calendar months' }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
-    }
+    const { startDate: parsedStartDate, endDate: parsedEndDate, windowId } = getAvailabilityDateRange();
 
     const calendarIds = {
       ulivo: env.GOOGLE_CALENDAR_ID_ULIVO?.trim(),
@@ -162,12 +121,15 @@ export async function handleAvailability(request, env) {
     }
 
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheRequest = getAvailabilityCacheRequest(startDate, endDate);
+    const cacheRequest = getAvailabilityCacheRequest(windowId);
     const cachedResponse = await cache?.match(cacheRequest);
     if (cachedResponse) {
+      const headers = new Headers(cachedResponse.headers);
+      const corsHeaders = getCorsHeaders(request);
+      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
       return new Response(cachedResponse.body, {
         status: cachedResponse.status,
-        headers: { ...cachedResponse.headers, ...getCorsHeaders(request) },
+        headers,
       });
     }
 
@@ -215,39 +177,20 @@ export async function handleAvailability(request, env) {
   }
 }
 
-/**
- * Handle /api/availability/fallback - Return static fallback dates
- */
-export async function handleFallbackAvailability(request, env) {
-  const STATIC_FALLBACK_DATES = [
-    '2025-12-01', '2025-12-02', '2025-12-03', '2025-12-04', '2025-12-05',
-    '2025-12-06', '2025-12-07', '2025-12-08', '2025-12-12', '2025-12-13',
-    '2025-12-14', '2025-12-16', '2025-12-17', '2025-12-18', '2025-12-20',
-    '2025-12-24', '2025-12-25', '2025-12-26', '2025-12-27', '2025-12-31',
-  ];
-
-  return new Response(
-    JSON.stringify({
-      availabilityByApartment: {
-        ulivo: [],
-        saline: [],
-      },
-      source: 'fallback',
-      note: 'Apartment availability could not be verified. Contact the property before planning a stay.',
-    }),
-    {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'public, max-age=3600',
-        ...getCorsHeaders(request),
-      },
-    }
-  );
-}
-
 const CONTACT_FIELDS = ['name', 'email', 'arrival', 'departure', 'apartment', 'adults', 'children', 'message'];
 const MAX_CONTACT_BODY_BYTES = 16 * 1024;
+const CONTACT_ALLOWED_ORIGINS = new Set([
+  'https://lapapessavacanze.com',
+  'https://www.lapapessavacanze.com',
+  'http://localhost:8787',
+  'http://localhost:8788',
+]);
+
+function isValidDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 export async function handleContactSubmission(request, env) {
   if (request.method !== 'POST') {
@@ -257,6 +200,11 @@ export async function handleContactSubmission(request, env) {
   const contentLength = Number(request.headers.get('Content-Length') || 0);
   if (contentLength > MAX_CONTACT_BODY_BYTES) {
     return jsonResponse({ error: 'Contact message is too large' }, 413, request);
+  }
+
+  const origin = request.headers.get('Origin');
+  if (!origin || !CONTACT_ALLOWED_ORIGINS.has(origin)) {
+    return jsonResponse({ error: 'Contact request origin is not allowed' }, 403, request);
   }
 
   if (!env.WEB3FORMS_ACCESS_KEY) {
@@ -300,10 +248,37 @@ export async function handleContactSubmission(request, env) {
     return jsonResponse({ error: 'Expected form data' }, 400, request);
   }
 
+  if (String(submittedFields.get('website') || '').trim()) {
+    return jsonResponse({ success: true }, 200, request);
+  }
+
   const email = String(submittedFields.get('email') || '').trim();
   const message = String(submittedFields.get('message') || '').trim();
-  if (!email || email.length > 254 || !message || message.length > 10_000) {
+  const arrival = String(submittedFields.get('arrival') || '').trim();
+  const departure = String(submittedFields.get('departure') || '').trim();
+  const apartment = String(submittedFields.get('apartment') || '').trim();
+  const adults = String(submittedFields.get('adults') || '').trim();
+  const children = String(submittedFields.get('children') || '').trim();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(email) || email.length > 254 || !message || message.length > 10_000) {
     return jsonResponse({ error: 'A valid email and message are required' }, 400, request);
+  }
+  if (arrival || departure) {
+    if (!arrival || !departure || !isValidDate(arrival) || !isValidDate(departure) || departure <= arrival) {
+      return jsonResponse({ error: 'Stay dates are invalid' }, 400, request);
+    }
+  }
+  if (apartment && !['Appartamento Ulivo', 'Appartamento Saline'].includes(apartment)) {
+    return jsonResponse({ error: 'Apartment selection is invalid' }, 400, request);
+  }
+  if ((adults && !/^[1-5]$/.test(adults)) || (children && !/^[0-4]$/.test(children))) {
+    return jsonResponse({ error: 'Guest count is invalid' }, 400, request);
+  }
+  if (children && !adults) {
+    return jsonResponse({ error: 'Adult guest count is required when children are specified' }, 400, request);
+  }
+  if (adults && Number(adults) + Number(children || 0) > 5) {
+    return jsonResponse({ error: 'Guest count exceeds the maximum occupancy' }, 400, request);
   }
 
   if (!env.CONTACT_RATE_LIMITER || !env.UPSTREAM_RATE_LIMITER) {

@@ -80,6 +80,7 @@ test('crawler files list only public pages and exclude private service endpoints
   assert.match(robots, /Disallow: \/auth\//);
   assert.match(robots, /Sitemap: https:\/\/lapapessavacanze\.com\/sitemap\.xml/);
   assert.doesNotMatch(sitemap, /404\.html|auth\.html|\/api\//);
+  assert.doesNotMatch(sitemap, /rss-events\.html/);
 });
 
 test('all visitor-facing pages share a complete static footer', () => {
@@ -98,18 +99,24 @@ test('all visitor-facing pages share a complete static footer', () => {
     assert.match(footer, /href="\/legal\.html#privacy"/);
     assert.match(footer, /href="\/legal\.html#terms"/);
     assert.match(footer, /href="\/legal\.html#cookies"/);
-    assert.match(footer, /class="cookie-preferences-link"/);
+    assert.doesNotMatch(footer, /cookie-preferences-link/);
     assert.doesNotMatch(footer, /href="#"/);
     assert.doesNotMatch(footer, /Casa vacanze a Savio|Via Sospiri 12/);
     assert.doesNotMatch(footer.match(/<nav class="footer-nav"[\s\S]*?<\/nav>/)?.[0] || '', /contact\.html/);
-    assert.match(page, /<script src="js\/main\.js"><\/script>/);
+    assert.match(page, /<script src="\/?js\/main\.js"><\/script>/);
+    assert.match(page, /class="skip-link" href="#main-content"/);
+    assert.match(page, /<main id="main-content"[^>]*tabindex="-1"/);
   }
+  assert.doesNotMatch(read('public/js/main.js'), /cookie-banner|localStorage\.getItem\('lapapessa-cookie-choice'/);
+  assert.doesNotMatch(read('public/legal.html'), /cookie-settings-button|localStorage/);
+  assert.match(read('public/availability.html'), /<h1>Disponibilit(?:à|&agrave;) e Preventivo<\/h1>/);
 });
 
 test('shared text and interactive controls meet readable contrast and target sizing', () => {
   const styles = read('public/css/style.css');
   const calendarStyles = read('public/css/calendar.css');
   const bookingStyles = read('public/css/booking.css');
+  const booking = read('public/js/booking.js');
   const about = read('public/about.html');
 
   assert.match(styles, /--body-line-height:\s*1\.7/);
@@ -128,5 +135,35 @@ test('shared text and interactive controls meet readable contrast and target siz
   assert.match(calendarStyles, /\.calendar-day\s*\{[^}]*min-height:\s*44px;/s);
   assert.match(bookingStyles, /\.stepper-btn\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/s);
   assert.match(bookingStyles, /\.btn-secondary\s*\{\s*min-height:\s*44px;/);
-  assert.match(about, /<h1 style="text-align: center; margin-bottom: 3rem;">Benvenuti da La Papessa<\/h1>/);
+  assert.match(about, /<h1 class="about-welcome-title">Benvenuti da La Papessa<\/h1>/);
+  assert.match(booking, /indicator\.textContent = apartment === 'ulivo' \? 'U' : 'S'/);
+});
+
+test('accommodation facts are present in initial HTML and public helper pages are not indexed', () => {
+  const products = read('public/products.html');
+  const productScript = read('public/js/products.js');
+  const auth = read('public/auth.html');
+  const mainScript = read('public/js/main.js');
+
+  assert.match(products, /<h2 class="card-title">Appartamento Saline<\/h2>/);
+  assert.match(products, /<h2 class="card-title">Appartamento Ulivo<\/h2>/);
+  assert.doesNotMatch(products, /<p>\s*<\/p>|Materials &amp; Craftsmanship|Custom Orders/);
+  assert.match(productScript, /if \(!productGrid\.querySelector\('\.card-link\[data-product-id\]'\)\)/);
+  assert.match(auth, /name="robots" content="noindex, nofollow"/);
+  assert.match(mainScript, /if \(anchor\.getAttribute\('href'\)\.length < 2\) return/);
+  assert.doesNotMatch(read('public/contact.html'), /href="#"|Follow Us/);
+});
+
+test('Pages CSP is strict and public HTML has no inline styles or executable scripts', () => {
+  const headers = read('public/_headers');
+  const htmlFiles = fs.readdirSync(path.join(repoRoot, 'public'))
+    .filter(fileName => fileName.endsWith('.html'));
+
+  assert.match(headers, /script-src 'self'; style-src 'self'/);
+  assert.doesNotMatch(headers, /unsafe-inline/);
+  for (const fileName of htmlFiles) {
+    const page = read(path.join('public', fileName));
+    assert.doesNotMatch(page, /\sstyle="/i, `${fileName} should not use inline styles`);
+    assert.doesNotMatch(page, /<script(?![^>]*\bsrc=)(?![^>]*type="application\/ld\+json")[^>]*>/i, `${fileName} should not use inline executable scripts`);
+  }
 });

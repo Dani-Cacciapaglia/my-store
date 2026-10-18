@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Salta al contenuto</a>
     
     <header class="header-transparent">
         <div class="header-content">
@@ -28,6 +29,7 @@
         </div>
     </header>
 
+    <main id="main-content" tabindex="-1">
     <!-- Contact Header -->
     <div class="contact-header">
         <h1>Contattaci</h1>
@@ -113,6 +115,11 @@
                         placeholder="Facci sapere come possiamo aiutarti..."></textarea>
                 </div>
 
+                <div class="form-trap" aria-hidden="true">
+                    <label for="website">Lascia vuoto questo campo</label>
+                    <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+                </div>
+
                 <div class="form-group consent-group">
                     <label for="privacy-acknowledgment">
                         <input type="checkbox" id="privacy-acknowledgment" required aria-describedby="privacy-acknowledgment-help">
@@ -165,22 +172,12 @@
                 </p>
             </div>
 
-            <div class="contact-info-card">
-                <h3>Follow Us</h3>
-                <div class="social-links-vertical">
-                    <a href="#" target="_blank">
-                        <span class="social-icon-small" aria-hidden="true">
-                            <path d="M11.91,2.27c-2.65,0-3,0-4,.06a7.26,7.26,0,0,0-2.36.45A4.94,4.94,0,0,0,2.69,5.63,7,7,0,0,0,2.24,8c-.05,1-.06,1.37-.06,4s0,3,.06,4a7,7,0,0,0,.45,2.36,4.77,4.77,0,0,0,1.12,1.72,4.67,4.67,0,0,0,1.72,1.13,7.26,7.26,0,0,0,2.36.45c1,0,1.37.06,4,.06s3,0,4-.06a7.26,7.26,0,0,0,2.36-.45A4.67,4.67,0,0,0,20,20.09a4.77,4.77,0,0,0,1.12-1.72A7,7,0,0,0,21.57,16c.05-1,.06-1.37.06-4s0-3-.06-4a7,7,0,0,0-.45-2.36,4.94,4.94,0,0,0-2.84-2.85,7.27,7.27,0,0,0-2.37-.45c-1-.05-1.36-.06-4-.06Z"
-                                  fill="currentColor"/>
-                        </span>
-                        Instagram
-                    </a>
-                </div>
-            </div>
         </div>
     </div>
 
     <div class="section-spacer large"></div>
+
+    </main>
 
     <footer class="site-footer">
         <div class="footer-content">
@@ -205,7 +202,6 @@
                     <a href="/legal.html#privacy">Privacy</a>
                     <a href="/legal.html#terms">Condizioni d’uso</a>
                     <a href="/legal.html#cookies">Cookie</a>
-                    <button type="button" class="cookie-preferences-link">Preferenze cookie</button>
                 </nav>
             </div>
         </div>

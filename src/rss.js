@@ -10,7 +10,7 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser';
  * RSS Feed URLs
  */
 const RSS_FEEDS = {
-  today: 'https://www.turismo.comunecervia.it/it/it/eventi/manifestazioni-e-iniziative/cosa-fare-e-vedere-oggi/RSS',
+  today: 'https://www.turismo.comunecervia.it/it/eventi/manifestazioni-e-iniziative/cosa-fare-e-vedere-oggi/RSS',
   all: 'https://www.turismo.comunecervia.it/it/eventi/manifestazioni-e-iniziative/tutti-gli-eventi/RSS',
   major: 'https://www.turismo.comunecervia.it/it/eventi/manifestazioni-e-iniziative/I-grandi-eventi/RSS'
 };
@@ -53,9 +53,11 @@ export async function handleRSSFeed(request, env) {
     const edgeCacheRequest = new Request(`https://rss-cache.invalid/${feedType}`);
     const edgeResponse = await edgeCache?.match(edgeCacheRequest);
     if (edgeResponse) {
+      const headers = new Headers(edgeResponse.headers);
+      for (const [name, value] of Object.entries(getCorsHeaders(request))) headers.set(name, value);
       return new Response(edgeResponse.body, {
         status: edgeResponse.status,
-        headers: { ...edgeResponse.headers, ...getCorsHeaders(request) },
+        headers,
       });
     }
 
@@ -140,13 +142,24 @@ export function parseRSSFeed(rssText) {
     return '';
   };
 
-  const events = items.map(item => ({
-    title: readText(item.title),
-    link: readText(item.link),
-    description: readText(item.description),
-    date: readText(item['dc:date'] ?? item.date),
-    type: readText(item['dc:type'] ?? item.type) || 'Event',
-  })).filter(event => event.title && event.link);
+  const events = items.map(item => {
+    const rawLink = readText(item.link);
+    let link = '';
+    try {
+      const parsedLink = new URL(rawLink);
+      if (parsedLink.protocol === 'https:') link = parsedLink.href;
+    } catch {
+      link = '';
+    }
+
+    return {
+      title: readText(item.title),
+      link,
+      description: readText(item.description),
+      date: readText(item['dc:date'] ?? item.date),
+      type: readText(item['dc:type'] ?? item.type) || 'Event',
+    };
+  }).filter(event => event.title && event.link);
 
   events.sort((a, b) => new Date(b.date) - new Date(a.date));
   return events;
@@ -168,7 +181,7 @@ async function fetchAndCacheFeed(feedType, env) {
   const response = await fetch(feedUrl, {
     signal: AbortSignal.timeout(8_000),
     headers: {
-      'User-Agent': 'Cervia-Events-App/1.0 (https://your-domain.com)',
+      'User-Agent': 'LaPapessa-Events/1.0 (+https://lapapessavacanze.com)',
       Accept: 'application/rss+xml, application/xml, text/xml',
     },
     cf: {

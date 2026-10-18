@@ -25,7 +25,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.booking-header .header-text h3 {
+.booking-header .header-text h1 {
     font-size: 1.8rem;
     font-weight: 400;
     margin-bottom: 0.5rem;
@@ -136,29 +136,41 @@
 
 .calendar-day-indicators {
     display: flex;
-    min-height: 6px;
+    min-height: 12px;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
 }
 
 .calendar-day-indicator {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    flex: 0 0 7px;
+    display: inline-flex;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    align-items: center;
+    justify-content: center;
     border: 1px solid currentColor;
     border-radius: 50%;
+    font-size: 0.5rem;
+    font-weight: 700;
+    line-height: 1;
 }
 
 .indicator-ulivo {
     color: #17633a;
+    border-color: #17633a;
     background: #17633a;
 }
 
 .indicator-saline {
     color: #005a9c;
+    border-color: #005a9c;
     background: #005a9c;
+}
+
+.calendar-day-indicator.indicator-ulivo:not(.is-occupied):not(.is-unknown),
+.calendar-day-indicator.indicator-saline:not(.is-occupied):not(.is-unknown) {
+    color: #fff;
 }
 
 .calendar-day-indicator.is-occupied {
@@ -430,6 +442,10 @@
     padding-top: 1rem;
     border-top: 1px solid var(--border-color);
     margin-bottom: 1rem;
+}
+
+.summary-total[hidden] {
+    display: none;
 }
 
 .summary-total span {

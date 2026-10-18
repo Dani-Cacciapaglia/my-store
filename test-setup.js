@@ -38,10 +38,10 @@ console.log('\n3️⃣  Checking required files...');
 const requiredFiles = [
     'src/worker.js',
     'package.json',
-    'public/js/calendar.js',
     'public/js/config.js',
     'public/availability.html',
-    'public/data/availability.json'
+    'public/js/booking.js',
+    'public/js/pricing.js'
 ];
 
 requiredFiles.forEach(file => {
@@ -116,7 +116,7 @@ console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
 if (failed === 0) {
     console.log('✅ All checks passed! You\'re ready to go.\n');
     console.log('Next step: npm run dev');
-    console.log('Then visit: http://localhost:8787/auth/google\n');
+    console.log('See docs/GOOGLE_CALENDAR_SETUP.md for protected OAuth setup.\n');
     process.exit(0);
 } else {
     console.log('⚠️  Fix the issues above before starting.\n');

@@ -84,8 +84,6 @@ export function isPlaceholderValue(value) {
 /**
  * Get trimmed environment variable
  */
-let localEnvLoaded = false;
-
 export function getEnvValue(env, key) {
   const valueFromEnv = env?.[key];
   if (typeof valueFromEnv === 'string' && valueFromEnv.trim() !== '') {
@@ -97,24 +95,6 @@ export function getEnvValue(env, key) {
   }
 
   return null;
-}
-
-export async function loadLocalDotEnv() {
-  if (localEnvLoaded || typeof process === 'undefined' || !process?.env) {
-    return;
-  }
-
-  try {
-    const dotenv = await import('dotenv');
-    const result = dotenv.config({ path: '.env' });
-    if (result.error) {
-      throw result.error;
-    }
-    localEnvLoaded = true;
-    console.log('✓ Local .env file loaded into process.env');
-  } catch (error) {
-    console.warn('⚠️ Local .env load skipped or failed:', error.message);
-  }
 }
 
 /**
@@ -158,13 +138,19 @@ export function hasValidTokens(env, tokens = null) {
  */
 export async function getStoredTokens(env) {
   if (env.TOKENS) {
-    const [storedAccessToken, storedRefreshToken] = await Promise.all([
+    const [storedAccessToken, storedRefreshToken, storedExpiryDate] = await Promise.all([
       env.TOKENS.get('access_token'),
       env.TOKENS.get('refresh_token'),
+      env.TOKENS.get('expiry_date'),
     ]);
 
     if (storedAccessToken && storedRefreshToken) {
-      return { access_token: storedAccessToken, refresh_token: storedRefreshToken };
+      const expiryDate = Number(storedExpiryDate);
+      return {
+        access_token: storedAccessToken,
+        refresh_token: storedRefreshToken,
+        ...(Number.isFinite(expiryDate) && expiryDate > 0 ? { expiry_date: expiryDate } : {}),
+      };
     }
   }
 
@@ -172,6 +158,20 @@ export async function getStoredTokens(env) {
     access_token: getEnvValue(env, 'GOOGLE_ACCESS_TOKEN') || null,
     refresh_token: getEnvValue(env, 'GOOGLE_REFRESH_TOKEN') || null,
   };
+}
+
+export async function persistRefreshedTokens(env, tokens, storedTokens = {}) {
+  if (!env?.TOKENS || !tokens?.access_token) return;
+  const refreshToken = tokens.refresh_token || storedTokens.refresh_token;
+  if (!refreshToken) return;
+
+  const writes = [
+    env.TOKENS.put('access_token', tokens.access_token),
+    env.TOKENS.put('tokens_set_at', new Date().toISOString()),
+  ];
+  if (tokens.expiry_date) writes.push(env.TOKENS.put('expiry_date', String(tokens.expiry_date)));
+  if (tokens.refresh_token) writes.push(env.TOKENS.put('refresh_token', tokens.refresh_token));
+  await Promise.all(writes);
 }
 
 /**
@@ -184,8 +184,7 @@ export async function getStoredTokens(env) {
  * Initialize Google Calendar API client
  */
 export async function initGoogleCalendar(env) {
-  try {    // Load local .env values into process.env during development, if available.
-    await loadLocalDotEnv();
+  try {
     // Validate environment basics
     const validation = validateGoogleEnv(env);
     if (validation) {
@@ -201,6 +200,12 @@ export async function initGoogleCalendar(env) {
 
     // Load tokens from KV or environment
     const storedTokens = await getStoredTokens(env);
+
+    oauth2Client.on('tokens', tokens => {
+      persistRefreshedTokens(env, tokens, storedTokens).catch(error => {
+        console.error('Could not persist refreshed Google credentials:', error instanceof Error ? error.message : String(error));
+      });
+    });
 
     if (hasValidTokens(env, storedTokens)) {
       oauth2Client.setCredentials(storedTokens);
@@ -353,20 +358,3 @@ export function getSafeRedirectUrl(value) {
   }
 }
 
-export function parseAndValidateDateParam(value, fieldName) {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`Missing ${fieldName}`);
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error(`Invalid ${fieldName}`);
-  }
-
-  const now = Date.now();
-  if (date.getTime() < now - 1000 * 60 * 60 * 24 * 365 * 10 || date.getTime() > now + 1000 * 60 * 60 * 24 * 365 * 2) {
-    throw new Error(`${fieldName} is outside the supported range`);
-  }
-
-  return date;
-}

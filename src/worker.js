@@ -4,7 +4,7 @@
  */
 
 import { handleGoogleAuth, handleGoogleCallback } from './auth.js';
-import { handleAvailability, handleContactSubmission, handleFallbackAvailability } from './api.js';
+import { handleAvailability, handleContactSubmission } from './api.js';
 import { serveNotFound, serveStaticFile, serveIndexPage } from './static.js';
 import { handleRSSFeed, prefetchRSSFeeds } from './rss.js';
 import { getCorsHeaders, sanitizeRequestPath } from './utils.js';
@@ -20,7 +20,6 @@ const REQUEST_MAPPING = {
 
   // API endpoints
   '/api/availability': handleAvailability,
-  '/api/availability/fallback': handleFallbackAvailability,
   '/api/contact': handleContactSubmission,
   '/api/rss/today': handleRSSFeed,
   '/api/rss/all': handleRSSFeed,
@@ -80,17 +79,6 @@ export default {
         
         // Handler function
         return await handler(request, env);
-      }
-
-      // Route /api/* endpoints
-      if (pathname.startsWith('/api/')) {
-        // Check for dynamic API routes
-        if (pathname === '/api/availability') {
-          return await handleAvailability(request, env);
-        }
-        if (pathname === '/api/availability/fallback') {
-          return await handleFallbackAvailability(request, env);
-        }
       }
 
       // Route static files (CSS, JS, images, etc.)

@@ -23,11 +23,12 @@ export async function serveStaticFile(filename, env) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="robots" content="noindex, nofollow">
     <title>Google Calendar Auth</title>
 </head>
 <body>
     <h1>Google Calendar Authorization</h1>
-    <p>Use <code>/auth/google</code> to begin the OAuth flow.</p>
+      <p>OAuth setup is restricted to an authorized administrator. See the repository setup guide for the protected procedure.</p>
 </body>
 </html>`,
         {
