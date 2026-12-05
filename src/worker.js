@@ -1,142 +1,89 @@
 /**
- * 🚀 Cloudflare Workers Entry Point
- * Main router that handles all incoming requests
+ * Cloudflare Worker entry point.
+ * In production only /api/* and /auth/* are routed here (see wrangler.toml);
+ * the static site itself is served by Cloudflare Pages.
  */
 
 import { handleGoogleAuth, handleGoogleCallback } from './auth.js';
 import { handleAvailability, handleContactSubmission } from './api.js';
 import { serveNotFound, serveStaticFile, serveIndexPage } from './static.js';
 import { handleRSSFeed, prefetchRSSFeeds } from './rss.js';
-import { getCorsHeaders, sanitizeRequestPath } from './utils.js';
+import { errorMessage, getClientId, getCorsHeaders, jsonResponse, sanitizeRequestPath } from './utils.js';
 
-/**
- * REQUEST_MAPPING - Maps URL patterns to handlers
- * Format: pattern → handler function
- */
-const REQUEST_MAPPING = {
-  // OAuth endpoints
+const ROUTES = {
   '/auth/google': handleGoogleAuth,
   '/auth/google/callback': handleGoogleCallback,
 
-  // API endpoints
   '/api/availability': handleAvailability,
   '/api/contact': handleContactSubmission,
   '/api/rss/today': handleRSSFeed,
   '/api/rss/all': handleRSSFeed,
   '/api/rss/major': handleRSSFeed,
 
-  // Auth pages
-  '/auth': 'static:auth.html',
-  '/auth.html': 'static:auth.html',
-  '/auth.htm': 'static:auth.html',
+  '/auth': (_request, env) => serveStaticFile('auth.html', env),
+  '/auth.html': (_request, env) => serveStaticFile('auth.html', env),
 };
 
-/**
- * Main Worker fetch handler
- * Executes on every incoming request
- */
+const STATIC_PATH = /^\/(css|js|images|data)\/|\.(css|js|jpg|jpeg|png|gif|svg|webp|json|html|txt|xml)$/;
+
+/** Returns a 429/503 response if the client is over its limit, otherwise null. */
+async function enforceClientRateLimit(request, env, pathname) {
+  if (!env.CLIENT_RATE_LIMITER) {
+    return jsonResponse({ error: 'Request protection is not configured.' }, 503, request);
+  }
+  const scope = pathname.startsWith('/auth/') ? 'auth' : 'api';
+  const { success } = await env.CLIENT_RATE_LIMITER.limit({ key: `${getClientId(request)}:${scope}` });
+  return success
+    ? null
+    : jsonResponse({ error: 'Too many requests. Please retry in one minute.' }, 429, request, { 'Retry-After': '60' });
+}
+
+async function route(request, env, pathname) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+  }
+
+  const isApi = pathname.startsWith('/api/');
+  if (isApi || pathname.startsWith('/auth/')) {
+    const limited = await enforceClientRateLimit(request, env, pathname);
+    if (limited) return limited;
+  }
+
+  const handler = ROUTES[pathname];
+  if (handler) return handler(request, env);
+
+  if (isApi) return jsonResponse({ error: 'Not found' }, 404, request);
+
+  if (pathname === '/' || pathname === '/index.html') return serveIndexPage(env);
+
+  if (STATIC_PATH.test(pathname)) {
+    const response = await serveStaticFile(pathname, env);
+    return response.status === 404 ? serveNotFound(env, request) : response;
+  }
+
+  return serveNotFound(env, request);
+}
+
 export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const pathname = sanitizeRequestPath(url.pathname) || '/';
-    const method = request.method;
+  async fetch(request, env) {
+    const pathname = sanitizeRequestPath(new URL(request.url).pathname);
 
     try {
-      // Handle CORS preflight requests
-      if (method === 'OPTIONS') {
-        return new Response(null, {
-          status: 204,
-          headers: getCorsHeaders(request),
-        });
-      }
-
-      if (pathname.startsWith('/api/') || pathname.startsWith('/auth/')) {
-        const clientId = request.headers.get('CF-Connecting-IP') || 'unknown-client';
-        if (!env.CLIENT_RATE_LIMITER) {
-          return new Response(JSON.stringify({ error: 'Request protection is not configured.' }), {
-            status: 503,
-            headers: { 'Content-Type': 'application/json; charset=utf-8', ...getCorsHeaders(request) },
-          });
-        }
-        const { success } = await env.CLIENT_RATE_LIMITER.limit({ key: `${clientId}:${pathname.startsWith('/auth/') ? 'auth' : 'api'}` });
-        if (!success) {
-          return new Response(JSON.stringify({ error: 'Too many requests. Please retry in one minute.' }), {
-            status: 429,
-            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', ...getCorsHeaders(request) },
-          });
-        }
-      }
-
-      // Route exact path matches
-      if (REQUEST_MAPPING[pathname]) {
-        const handler = REQUEST_MAPPING[pathname];
-        
-        if (typeof handler === 'string' && handler.startsWith('static:')) {
-          // Static file serving
-          const filename = handler.split(':')[1];
-          return serveStaticFile(filename, env);
-        }
-        
-        // Handler function
-        return await handler(request, env);
-      }
-
-      // Route static files (CSS, JS, images, etc.)
-      if (
-        pathname.startsWith('/css/') ||
-        pathname.startsWith('/js/') ||
-        pathname.startsWith('/images/') ||
-        pathname.startsWith('/data/') ||
-        pathname.match(/\.(css|js|jpg|jpeg|png|gif|svg|json|html)$/)
-      ) {
-        const staticResponse = await serveStaticFile(pathname, env);
-        if (staticResponse.status === 404 && !pathname.endsWith('/404.html')) {
-          return await serveNotFound(env, request);
-        }
-        return staticResponse;
-      }
-
-      // Serve index.html for root path
-      if (pathname === '/' || pathname === '/index.html') {
-        return serveIndexPage(env);
-      }
-
-      if (pathname.startsWith('/api/')) {
-        return new Response(JSON.stringify({ error: 'Not found' }), {
-          status: 404,
-          headers: { 'Content-Type': 'application/json; charset=utf-8', ...getCorsHeaders(request) },
-        });
-      }
-
-      return await serveNotFound(env, request);
-
+      // Rejected (traversal / malformed) paths get a plain 404 instead of the home page.
+      if (pathname === null) return await serveNotFound(env, request);
+      return await route(request, env, pathname);
     } catch (error) {
-      // Error handling
-      console.error(`Error processing ${pathname}:`, error instanceof Error ? error.message : String(error));
-      
-      return new Response(
-        JSON.stringify({
-          error: 'Internal Server Error',
-          message: 'An unexpected error occurred.',
-        }),
-        {
-          status: 500,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
+      console.error(`Error processing ${pathname}:`, errorMessage(error));
+      return jsonResponse({ error: 'Internal Server Error', message: 'An unexpected error occurred.' }, 500, request);
     }
   },
 
-  async scheduled(controller, env, ctx) {
-    console.log('Scheduled RSS feed prefetch started');
+  async scheduled(_controller, env) {
     try {
       await prefetchRSSFeeds(env);
       console.log('Scheduled RSS feed prefetch completed');
     } catch (error) {
-      console.error('Scheduled RSS feed prefetch failed:', error instanceof Error ? error.message : String(error));
+      console.error('Scheduled RSS feed prefetch failed:', errorMessage(error));
     }
   },
 };

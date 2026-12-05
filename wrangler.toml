@@ -1,5 +1,6 @@
-# ⚙️ Cloudflare Workers Configuration
-# Complete configuration for deploying my-store app to Cloudflare Workers
+# Cloudflare Worker for lapapessavacanze.com: /api/* and /auth/* only.
+# The static site in public/ is deployed separately to Cloudflare Pages.
+# Bindings are not inherited by [env.*] sections, hence the repetition below.
 
 # ============================================================================
 # MAIN PROJECT CONFIGURATION
@@ -36,12 +37,6 @@ namespace_id = "786003"
 [ratelimits.simple]
 limit = 6
 period = 60
-
-# ============================================================================
-# ENVIRONMENT VARIABLES
-# ============================================================================
-# These values will be set in the Cloudflare Dashboard for each environment.
-# To set them locally for testing, use wrangler secret put VARIABLE_NAME
 
 # Development Environment
 [env.development]
@@ -144,175 +139,14 @@ id = "7759cfcec6164c83835aeb7c13d287d1"
 preview_id = "6ba94476cb574c158ba492e97c04aba5"
 
 # ============================================================================
-# GOOGLE CALENDAR API AUTHENTICATION
+# SECRETS (never in this file or in git)
 # ============================================================================
-# These environment variables must be set in the Cloudflare Dashboard
-# or via wrangler secret put VARIABLE_NAME
+# Set per environment with:  wrangler secret put NAME --env production
+# For local dev put them in .dev.vars (git-ignored).
 #
-# REQUIRED VARIABLES (Set these in Cloudflare Dashboard):
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URL
+#   GOOGLE_CALENDAR_ID_ULIVO, GOOGLE_CALENDAR_ID_SALINE   (must be different)
+#   WEB3FORMS_ACCESS_KEY
+#   GOOGLE_AUTH_SETUP_TOKEN   (only while running the OAuth setup, then delete it)
 #
-# 1. GOOGLE_CLIENT_ID
-#    - Source: Google Cloud Console → APIs & Services → Credentials
-#    - Format: xxxxx.apps.googleusercontent.com
-#    - Purpose: OAuth 2.0 application identifier
-#
-# 2. GOOGLE_CLIENT_SECRET
-#    - Source: Google Cloud Console → APIs & Services → Credentials
-#    - Format: GOCSPX-xxxxxxxxxxxxx (keep this SECRET)
-#    - Purpose: OAuth 2.0 authorization secret
-#    - ⚠️ SENSITIVE: Never commit this to git
-#
-# 3. GOOGLE_REDIRECT_URL
-#    - Format: https://lapapessavacanze.com/auth/google/callback
-#    - Purpose: OAuth callback endpoint for token exchange
-#    - Must match exactly in Google Cloud Console
-#
-# 4. GOOGLE_CALENDAR_ID_ULIVO / GOOGLE_CALENDAR_ID_SALINE
-#    - Calendar IDs for the individual apartment calendars
-#    - The IDs must be different and shared with the OAuth account
-#    - Availability is fetched together using the FreeBusy API
-#
-# 5. WEB3FORMS_ACCESS_KEY
-#    - Store as a secret, not as a public HTML value
-
-# ============================================================================
-# HOW TO SET ENVIRONMENT VARIABLES
-# ============================================================================
-#
-# OPTION 1: Via Cloudflare Dashboard (Recommended)
-# 1. Go to Cloudflare Dashboard → Workers & Pages → Workers → my-store → production
-# 2. Settings → Runtime variables and secrets
-# 3. Add each variable with its value
-# 4. Redeploy after adding variables
-#
-# OPTION 2: Using Wrangler CLI (For secrets)
-# - Development: wrangler secret put VARIABLE_NAME --env development
-# - Production: wrangler secret put VARIABLE_NAME --env production
-# 
-# OPTION 3: Local .env file (Development only)
-# Create .env.development in root:
-#   GOOGLE_CLIENT_ID=your_value
-#   GOOGLE_CLIENT_SECRET=your_value
-#   etc.
-#
-# OPTION 4: Command line (Not recommended)
-# wrangler deploy --env development --env-file .env.development
-
-# ============================================================================
-# KV NAMESPACE SETUP
-# ============================================================================
-# The TOKENS namespace stores OAuth tokens after user authorization
-#
-# To create namespaces locally:
-#   wrangler kv:namespace create "TOKENS" --preview
-#   
-# To create namespaces for production:
-#   wrangler kv:namespace create "TOKENS"
-#
-# Replace the namespace IDs below with your actual IDs from the output
-#
-# Example output:
-#   ✨ Created namespace with title "TOKENS"
-#   ID: abc123def456
-#   Preview ID: xyz789abc456
-#
-# Update the id and preview_id values in the dev/prod sections above
-
-# ============================================================================
-# ROUTES CONFIGURATION
-# ============================================================================
-# Routes define which domains trigger this Worker
-#
-# For local development: No routes needed, just run: wrangler dev
-# 
-# For production with custom domain:
-# 1. Register domain with Cloudflare (or transfer nameservers)
-# 2. Set routes in [env.production] section above
-# 3. Replace "yourdomain.com" with your actual domain
-# 4. Redeploy
-#
-# Example routes:
-#   routes = [
-#     { pattern = "yourdomain.com/*", zone_name = "yourdomain.com" },
-#     { pattern = "www.yourdomain.com/*", zone_name = "yourdomain.com" }
-#   ]
-#
-# To use Workers subdomain instead of custom domain:
-# Just deploy and use: https://my-store-XXXXX.workers.dev
-
-# ============================================================================
-# PROJECT STRUCTURE REFERENCE
-# ============================================================================
-# After conversion, your project should look like:
-#
-# my-store/
-# ├── src/
-# │   ├── worker.js           ← Main entry point (exports default handler)
-# │   ├── auth.js             ← OAuth flow handlers
-# │   ├── api.js              ← API endpoints
-# │   ├── static.js           ← Static file serving
-# │   └── utils.js            ← Shared utilities & helpers
-# ├── public/                 ← Static files (served via Cloudflare Pages)
-# │   ├── *.html
-# │   ├── css/
-# │   ├── js/
-# │   ├── images/
-# │   └── data/
-# ├── wrangler.toml           ← This file
-# ├── package.json            ← Node.js dependencies
-# ├── .env                    ← Local environment (don't commit)
-# └── CLOUDFLARE_CONVERSION_PLAN.md
-
-# ============================================================================
-# DEPLOYMENT CHECKLIST
-# ============================================================================
-#
-# Before your first deployment:
-#
-# [ ] 1. Replace all REPLACE_WITH_* placeholders above
-# [ ] 2. Set GitHub repository (for CI/CD):
-#        Settings → Connected accounts → GitHub → Authorize
-# [ ] 3. Create KV namespaces (see KV NAMESPACE SETUP above)
-# [ ] 4. Set all Google Calendar environment variables
-# [ ] 5. Test locally:
-#        npm install
-#        npm run dev
-#        Visit http://localhost:8787
-# [ ] 6. Verify all endpoints work:
-#        /auth/google
-#        /api/availability
-# [ ] 7. Deploy to production:
-#        npm run deploy --env production
-# [ ] 8. Update Google Cloud Console with production redirect URI
-# [ ] 9. Test production OAuth flow
-# [ ] 10. Monitor logs for errors
-
-# ============================================================================
-# HELPFUL COMMANDS
-# ============================================================================
-#
-# Local development:
-#   npm run dev                          # Start local server
-#   npm run dev --env development        # With env vars
-#
-# Deployment:
-#   npm run deploy                       # Deploy to production
-#   npm run deploy --env development     # Deploy to development
-#
-# View logs:
-#   wrangler tail                        # Stream live logs
-#   wrangler tail --env production       # Logs from production
-#
-# KV management:
-#   wrangler kv:namespace list           # List KV namespaces
-#   wrangler kv:key list --namespace-id ID  # List keys in namespace
-#   wrangler kv:key get --namespace-id ID KEY  # Get specific value
-#
-# Secrets management:
-#   wrangler secret put SECRET_NAME      # Create/update secret
-#   wrangler secret delete SECRET_NAME   # Delete secret
-#   wrangler secret list                 # List all secrets
-#
-# Rollback to previous version:
-#   wrangler versions list               # See version history
-#   wrangler rollback                    # Revert to previous
+# See docs/GOOGLE_CALENDAR_SETUP.md for the OAuth procedure.

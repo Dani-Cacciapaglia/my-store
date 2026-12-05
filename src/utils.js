@@ -1,59 +1,37 @@
 /**
- * 🛠️ Shared Utilities and Helpers
- * Common functions, constants, and helpers used across all modules
+ * Shared helpers: response headers, JSON responses, environment access,
+ * Google OAuth client setup and request-path sanitising.
  */
 
 import { google } from 'googleapis';
 
-/**
- * ============================================================================
- * CONSTANTS
- * ============================================================================
- */
+// ============================================================================
+// ORIGINS & HEADERS
+// ============================================================================
 
-export const REQUIRED_ENV_VARS = [
-  'GOOGLE_CLIENT_ID',
-  'GOOGLE_CLIENT_SECRET',
-  'GOOGLE_REDIRECT_URL',
-];
-
-/**
- * Standard CORS headers for Worker responses
- */
-export const CORS_HEADERS = {
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-const ALLOWED_ORIGINS = new Set([
+/** Browser origins allowed to call the API (CORS and contact-form check). */
+export const ALLOWED_ORIGINS = new Set([
   'https://lapapessavacanze.com',
   'https://www.lapapessavacanze.com',
   'http://localhost:8787',
   'http://localhost:8788',
 ]);
 
-/**
- * ============================================================================
- * CORS & HEADERS
- * ============================================================================
- */
+const SECURITY_HEADERS = Object.freeze({
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; script-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'geolocation=(), camera=(), microphone=()',
+});
 
 /**
- * Get CORS headers for responses
+ * Security headers plus CORS headers for the request's Origin.
+ * Access-Control-Allow-Origin is only set for allow-listed origins.
  */
-export function getSecurityHeaders() {
-  return {
-    'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; script-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'X-Frame-Options': 'DENY',
-    'Permissions-Policy': 'geolocation=(), camera=(), microphone=()'
-  };
-}
-
 export function getCorsHeaders(request = null) {
   const headers = {
-    ...getSecurityHeaders(),
+    ...SECURITY_HEADERS,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Vary': 'Origin',
@@ -67,99 +45,131 @@ export function getCorsHeaders(request = null) {
   return headers;
 }
 
-/**
- * ============================================================================
- * ENVIRONMENT VALIDATION
- * ============================================================================
- */
+/** JSON response with security/CORS headers. */
+export function jsonResponse(body, status, request, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders,
+      ...getCorsHeaders(request),
+    },
+  });
+}
+
+/** HTML response with security/CORS headers. */
+export function htmlResponse(html, status, request, extraHeaders = {}) {
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      ...extraHeaders,
+      ...getCorsHeaders(request),
+    },
+  });
+}
 
 /**
- * Check if a value is a placeholder (e.g., 'your_client_id')
+ * Re-issue a cached response with CORS headers for the *current* request.
+ * The stale Access-Control-Allow-Origin of whoever populated the cache is
+ * dropped first, so it never leaks to a different origin.
  */
-export function isPlaceholderValue(value) {
+export function withFreshCorsHeaders(cachedResponse, request) {
+  const headers = new Headers(cachedResponse.headers);
+  headers.delete('Access-Control-Allow-Origin');
+  for (const [name, value] of Object.entries(getCorsHeaders(request))) headers.set(name, value);
+  return new Response(cachedResponse.body, { status: cachedResponse.status, headers });
+}
+
+/** Default edge cache, or null outside the Workers runtime (e.g. unit tests). */
+export function getEdgeCache() {
+  return typeof caches !== 'undefined' ? caches.default : null;
+}
+
+/** Client key for per-visitor rate limiting. */
+export function getClientId(request) {
+  return request.headers.get('CF-Connecting-IP') || 'unknown-client';
+}
+
+export function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// ============================================================================
+// ENVIRONMENT
+// ============================================================================
+
+const REQUIRED_GOOGLE_ENV_VARS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URL'];
+
+function isPlaceholderValue(value) {
   if (!value || typeof value !== 'string') return true;
   return value.includes('your_') || value.includes('REPLACE_WITH');
 }
 
-/**
- * Get trimmed environment variable
- */
+/** Trimmed, non-empty Worker binding value, or null. */
 export function getEnvValue(env, key) {
-  const valueFromEnv = env?.[key];
-  if (typeof valueFromEnv === 'string' && valueFromEnv.trim() !== '') {
-    return valueFromEnv.trim();
-  }
-
-  if (typeof process !== 'undefined' && process?.env?.[key]) {
-    return process.env[key].trim();
-  }
-
-  return null;
+  const value = env?.[key];
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
-/**
- * Validate Google environment variables
- * Returns error string if invalid, null if valid
- */
+/** Returns an error string if Google OAuth vars are missing, otherwise null. */
 export function validateGoogleEnv(env) {
-  const missing = [];
-  
-  for (const key of REQUIRED_ENV_VARS) {
-    const value = getEnvValue(env, key);
-    if (!value || isPlaceholderValue(value)) {
-      missing.push(key);
-    }
-  }
-
-  if (missing.length > 0) {
-    return `Missing or invalid environment variables: ${missing.join(', ')}. Set these in Cloudflare Dashboard.`;
-  }
-
-  return null;
+  const missing = REQUIRED_GOOGLE_ENV_VARS.filter(key => isPlaceholderValue(getEnvValue(env, key)));
+  return missing.length > 0
+    ? `Missing or invalid environment variables: ${missing.join(', ')}.`
+    : null;
 }
 
-/**
- * Check if valid OAuth tokens exist
- */
-export function hasValidTokens(env, tokens = null) {
-  const accessToken = tokens?.access_token ?? getEnvValue(env, 'GOOGLE_ACCESS_TOKEN');
-  const refreshToken = tokens?.refresh_token ?? getEnvValue(env, 'GOOGLE_REFRESH_TOKEN');
-  
-  return (
-    accessToken &&
-    !isPlaceholderValue(accessToken) &&
-    refreshToken &&
-    !isPlaceholderValue(refreshToken)
-  );
+/** Constant-time string comparison for secrets. */
+export function secretsMatch(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string' || !provided || !expected) return false;
+  const encoder = new TextEncoder();
+  const a = encoder.encode(provided);
+  const b = encoder.encode(expected);
+  if (a.byteLength !== b.byteLength) return false;
+  if (typeof crypto?.subtle?.timingSafeEqual === 'function') {
+    return crypto.subtle.timingSafeEqual(a, b);
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
 }
 
-/**
- * Load OAuth tokens from Cloudflare KV or environment variables
- */
+// ============================================================================
+// GOOGLE OAUTH TOKENS
+// ============================================================================
+
+function hasValidTokens(tokens) {
+  return !isPlaceholderValue(tokens?.access_token) && !isPlaceholderValue(tokens?.refresh_token);
+}
+
+/** Load OAuth tokens from the TOKENS KV namespace (or env fallback). */
 export async function getStoredTokens(env) {
   if (env.TOKENS) {
-    const [storedAccessToken, storedRefreshToken, storedExpiryDate] = await Promise.all([
+    const [accessToken, refreshToken, storedExpiryDate] = await Promise.all([
       env.TOKENS.get('access_token'),
       env.TOKENS.get('refresh_token'),
       env.TOKENS.get('expiry_date'),
     ]);
 
-    if (storedAccessToken && storedRefreshToken) {
+    if (accessToken && refreshToken) {
       const expiryDate = Number(storedExpiryDate);
       return {
-        access_token: storedAccessToken,
-        refresh_token: storedRefreshToken,
+        access_token: accessToken,
+        refresh_token: refreshToken,
         ...(Number.isFinite(expiryDate) && expiryDate > 0 ? { expiry_date: expiryDate } : {}),
       };
     }
   }
 
   return {
-    access_token: getEnvValue(env, 'GOOGLE_ACCESS_TOKEN') || null,
-    refresh_token: getEnvValue(env, 'GOOGLE_REFRESH_TOKEN') || null,
+    access_token: getEnvValue(env, 'GOOGLE_ACCESS_TOKEN'),
+    refresh_token: getEnvValue(env, 'GOOGLE_REFRESH_TOKEN'),
   };
 }
 
+/** Store tokens in KV. Keeps the existing refresh token if Google omits it. */
 export async function persistRefreshedTokens(env, tokens, storedTokens = {}) {
   if (!env?.TOKENS || !tokens?.access_token) return;
   const refreshToken = tokens.refresh_token || storedTokens.refresh_token;
@@ -175,141 +185,53 @@ export async function persistRefreshedTokens(env, tokens, storedTokens = {}) {
 }
 
 /**
- * ============================================================================
- * GOOGLE CALENDAR API
- * ============================================================================
- */
-
-/**
- * Initialize Google Calendar API client
+ * Build an authenticated Google Calendar client.
+ * Refreshed tokens are written back to KV automatically.
  */
 export async function initGoogleCalendar(env) {
-  try {
-    // Validate environment basics
-    const validation = validateGoogleEnv(env);
-    if (validation) {
-      throw new Error(validation);
-    }
+  const validationError = validateGoogleEnv(env);
+  if (validationError) {
+    throw new Error(`Google Calendar initialization failed: ${validationError}`);
+  }
 
-    // Create OAuth2 client
-    const oauth2Client = new google.auth.OAuth2(
-      getEnvValue(env, 'GOOGLE_CLIENT_ID'),
-      getEnvValue(env, 'GOOGLE_CLIENT_SECRET'),
-      getEnvValue(env, 'GOOGLE_REDIRECT_URL')
-    );
+  const oauth2Client = new google.auth.OAuth2(
+    getEnvValue(env, 'GOOGLE_CLIENT_ID'),
+    getEnvValue(env, 'GOOGLE_CLIENT_SECRET'),
+    getEnvValue(env, 'GOOGLE_REDIRECT_URL'),
+  );
 
-    // Load tokens from KV or environment
-    const storedTokens = await getStoredTokens(env);
-
-    oauth2Client.on('tokens', tokens => {
-      persistRefreshedTokens(env, tokens, storedTokens).catch(error => {
-        console.error('Could not persist refreshed Google credentials:', error instanceof Error ? error.message : String(error));
-      });
+  const storedTokens = await getStoredTokens(env);
+  oauth2Client.on('tokens', tokens => {
+    persistRefreshedTokens(env, tokens, storedTokens).catch(error => {
+      console.error('Could not persist refreshed Google credentials:', errorMessage(error));
     });
+  });
 
-    if (hasValidTokens(env, storedTokens)) {
-      oauth2Client.setCredentials(storedTokens);
-      console.log('✓ OAuth credentials loaded from environment or KV');
-    } else {
-      console.warn('⚠️ No valid OAuth tokens found in environment or KV');
-    }
-
-    const calendar = google.calendar({
-      version: 'v3',
-      auth: oauth2Client,
-    });
-
-    return {
-      oauth2Client,
-      calendar,
-      calendarId: getEnvValue(env, 'GOOGLE_CALENDAR_ID') || 'primary',
-      storedTokens,
-    };
-
-  } catch (error) {
-    throw new Error(`Google Calendar initialization failed: ${error.message}`);
+  if (hasValidTokens(storedTokens)) {
+    oauth2Client.setCredentials(storedTokens);
+  } else {
+    console.warn('No valid Google OAuth tokens found in KV or environment');
   }
+
+  return {
+    oauth2Client,
+    calendar: google.calendar({ version: 'v3', auth: oauth2Client }),
+  };
 }
 
-/**
- * ============================================================================
- * DATE UTILITIES
- * ============================================================================
- */
+// ============================================================================
+// URL SAFETY
+// ============================================================================
 
 /**
- * Format date as YYYY-MM-DD string
+ * Normalise a request path, or return null if it looks like traversal,
+ * encoded separators, an absolute URL, or contains unexpected characters.
  */
-export function formatDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * ============================================================================
- * EVENT PROCESSING (Stubs for Phase 2)
- * ============================================================================
- */
-
-/**
- * Check if a calendar event represents busy time.
- * Excludes cancelled events and free/transparent slots.
- */
-export function isEventBusy(event) {
-  return event.status !== 'cancelled' && event.transparency !== 'transparent';
-}
-
-/**
- * Get the effective event start/end range.
- * Supports both all-day and timed events.
- */
-export function getEventRange(event) {
-  const isAllDay = !!event.start?.date && !event.start?.dateTime;
-  const start = new Date(isAllDay ? event.start.date : event.start?.dateTime || event.start?.date);
-  const end = new Date(isAllDay ? event.end.date : event.end?.dateTime || event.end?.date);
-  return { start, end };
-}
-
-/**
- * Mark each date in the given event range as unavailable.
- * Uses midnight-based day iteration to collect YYYY-MM-DD strings.
- */
-export function markUnavailableDates(set, start, end) {
-  const current = new Date(start);
-  current.setHours(0, 0, 0, 0);
-
-  while (current < end) {
-    set.add(formatDate(current));
-    current.setDate(current.getDate() + 1);
-  }
-}
-
-/**
- * ============================================================================
- * LOGGING & DEBUGGING
- * ============================================================================
- */
-
-/**
- * Log message if debugging enabled
- */
-export function logDebug(env, ...args) {
-  if (env.DEBUG === 'true' || env.DEBUG === true) {
-    console.log('[DEBUG]', ...args);
-  }
-}
-
 export function sanitizeRequestPath(pathname) {
-  if (typeof pathname !== 'string') {
-    return null;
-  }
+  if (typeof pathname !== 'string') return null;
 
   const trimmed = pathname.trim();
-  if (!trimmed || trimmed === '/') {
-    return '/';
-  }
+  if (!trimmed || trimmed === '/') return '/';
 
   const containsBadPattern = /(?:^|\/)(?:\.\.)(?:$|\/)|%2e|%2f|%5c/i.test(trimmed);
   if (containsBadPattern || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
@@ -317,44 +239,34 @@ export function sanitizeRequestPath(pathname) {
   }
 
   try {
-    const decoded = decodeURIComponent(trimmed);
-    if (decoded.includes('..')) {
-      return null;
-    }
+    if (decodeURIComponent(trimmed).includes('..')) return null;
   } catch {
     return null;
   }
 
   const normalized = trimmed.replace(/\\/g, '/').replace(/^\/+/, '/');
-  if (!/^[\w./-]+$/.test(normalized)) {
-    return null;
-  }
-
-  return normalized;
+  return /^[\w./-]+$/.test(normalized) ? normalized : null;
 }
 
+const ALLOWED_REDIRECT_HOSTS = new Set([
+  'lapapessavacanze.com',
+  'www.lapapessavacanze.com',
+  'localhost',
+  '127.0.0.1',
+]);
+
+/** Validate the OAuth redirect URL against the known hosts. */
 export function getSafeRedirectUrl(value) {
-  if (typeof value !== 'string' || value.trim() === '') {
-    return null;
-  }
+  if (typeof value !== 'string' || value.trim() === '') return null;
 
   try {
     const parsed = new URL(value);
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      return null;
-    }
-    const allowedHosts = new Set([
-      'lapapessavacanze.com',
-      'www.lapapessavacanze.com',
-      'localhost',
-      '127.0.0.1',
-    ]);
-    if (!allowedHosts.has(parsed.hostname)) {
-      return null;
-    }
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    // Production hosts must use HTTPS; plain HTTP is only accepted for local dev.
+    if (parsed.protocol !== 'https:' && !(isLocal && parsed.protocol === 'http:')) return null;
+    if (!ALLOWED_REDIRECT_HOSTS.has(parsed.hostname)) return null;
     return parsed.toString();
   } catch {
     return null;
   }
 }
-
