@@ -440,8 +440,7 @@ class BookingEstimator {
     const children = parseInt(this.els.childrenInput.value, 10) || 0;
 
     if (!this.checkin || !this.checkout) {
-      this.els.summaryContent.innerHTML = '<p class="summary-placeholder">Seleziona le date, la sistemazione e gli ospiti per vedere una stima del prezzo.</p>';
-      this.els.summaryTotal.hidden = true;
+      this.showSummaryPlaceholder('Seleziona le date, la sistemazione e gli ospiti per vedere una stima del prezzo.');
       return;
     }
 
@@ -453,84 +452,43 @@ class BookingEstimator {
       children,
     });
 
-if (!estimate) {
+    if (!estimate) {
+      this.showSummaryPlaceholder('Seleziona almeno una notte e un adulto.');
+      return;
+    }
 
-    this.els.summaryContent.innerHTML =
-        '<p class="summary-placeholder">Seleziona almeno una notte e un adulto.</p>';
+    if (estimate.unavailable) {
+      this.showSummaryPlaceholder(
+        estimate.unavailableMessage || 'La selezione non è disponibile per il periodo o il numero di notti scelto.'
+      );
+      return;
+    }
 
-    this.els.summaryTotal.hidden = true;
-
-    return;
-
-}
-
-if (estimate.unavailable) {
-    this.els.summaryContent.innerHTML = `
-        <p class="summary-placeholder">
-        ${estimate.unavailableMessage || "La selezione non è disponibile per il periodo o il numero di notti scelto."}
-        </p>
-    `;
-    this.els.summaryTotal.hidden = true;
-    return;
-}
-
-const rows = [
-
-`<div class="summary-row">
-<span>Appartamento</span>
-<span>${estimate.room.name}</span>
-</div>`,
-
-`<div class="summary-row">
-<span>Notti</span>
-<span>${estimate.nights}</span>
-</div>`,
-
-`<div class="summary-row">
-<span>Ospiti (adulti e bambini)</span>
-<span>${estimate.totalGuests}</span>
-</div>`,
-
-`<div class="summary-row">
-<span>Tariffa giornaliera</span>
-<span>${formatEUR(estimate.dailyPrice)}</span>
-</div>`
-
-];
-
-if (!this.availabilityReliable) {
-  rows.push('<p class="summary-disclaimer">Disponibilità non verificata: stima indicativa da confermare con la struttura.</p>');
-}
-
-if (estimate.discount) {
-
-rows.push(
-
-`<div class="summary-row">
-<span>Sconto</span>
-<span>${estimate.discount}</span>
-</div>`
-
-);
-
-}
-
-if (estimate.surcharge) {
-
-rows.push(
-
-`<div class="summary-row">
-<span>Maggiorazione</span>
-<span>${estimate.surcharge}</span>
-</div>`
-
-);
-
-}
+    // Every value below comes from PRICING_CONFIG or is a number, never from user input.
+    const summaryRow = (label, value) => `<div class="summary-row"><span>${label}</span><span>${value}</span></div>`;
+    const rows = [
+      summaryRow('Appartamento', estimate.room.name),
+      summaryRow('Notti', estimate.nights),
+      summaryRow('Ospiti (adulti e bambini)', estimate.totalGuests),
+      summaryRow('Tariffa giornaliera', formatEUR(estimate.dailyPrice)),
+    ];
+    if (!this.availabilityReliable) {
+      rows.push('<p class="summary-disclaimer">Disponibilità non verificata: stima indicativa da confermare con la struttura.</p>');
+    }
+    if (estimate.discount) rows.push(summaryRow('Sconto', estimate.discount));
+    if (estimate.surcharge) rows.push(summaryRow('Maggiorazione', estimate.surcharge));
 
     this.els.summaryContent.innerHTML = rows.join('');
     this.els.summaryTotal.hidden = false;
     this.els.totalPrice.textContent = formatEUR(estimate.total);
+  }
+
+  showSummaryPlaceholder(message) {
+    const placeholder = document.createElement('p');
+    placeholder.className = 'summary-placeholder';
+    placeholder.textContent = message;
+    this.els.summaryContent.replaceChildren(placeholder);
+    this.els.summaryTotal.hidden = true;
   }
 
   handleRequestBooking() {
@@ -550,7 +508,11 @@ rows.push(
       children,
     };
 
-    sessionStorage.setItem('bookingData', JSON.stringify(bookingData));
+    try {
+      sessionStorage.setItem('bookingData', JSON.stringify(bookingData));
+    } catch {
+      // Storage disabled: the contact form simply won't be pre-filled.
+    }
   }
 
   normalizeDate(date) {

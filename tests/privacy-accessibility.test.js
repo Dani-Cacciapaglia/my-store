@@ -302,11 +302,11 @@ test('standalone events page includes privacy controls and accessible feed state
   assert.match(eventsPage, /href="css\/rss-events\.css"/);
   assert.match(eventsPage, /id="events-container"[^>]*aria-live="polite"/);
   assert.match(eventsPage, /aria-pressed="true"/);
-  assert.match(eventsPage, /#0056b3/);
+  assert.match(read('public/css/rss-events.css'), /#0056b3/);
   assert.match(read('public/css/rss-events.css'), /\.feed-button \{\s*min-height: 44px;/);
   assert.match(read('public/css/rss-events.css'), /\.feed-button\.active \{\s*background: #003f4a;/);
   assert.match(read('public/js/rss-events.js'), /CALENDAR_CONFIG\.API_URL.*api\/rss/);
-  assert.match(read('public/js/rss-events.js'), /escapeAttribute/);
+  assert.match(read('public/js/rss-events.js'), /safeHttpsUrl/);
   assert.match(read('public/_headers'), /script-src 'self'; style-src 'self'/);
   assert.doesNotMatch(read('public/_headers'), /unsafe-inline/);
   assert.doesNotMatch(eventsPage, /<style|<script>|style="/);

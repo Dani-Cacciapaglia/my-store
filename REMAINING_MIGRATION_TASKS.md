@@ -45,7 +45,7 @@ Questo documento separa ciò che il repository implementa da ciò che richiede a
 2. Confermare che il Worker `my-store` production è associato ai percorsi `/api/*` e `/auth/*` sia sul dominio apex sia su `www`.
 3. Verificare redirect HTTPS e host canonico (`www` o apex) nel pannello Cloudflare; il codice assume `https://lapapessavacanze.com`.
 4. Eseguire un test reale del calendario e un invio del form con un messaggio di prova concordato, poi verificare la ricezione senza esporre contenuti o segreti nei log.
-5. Verificare il feed eventi sul dominio e confermare che la policy CSP Pages consente le funzioni inline della pagina legacy `rss-events.html`. La CSP in `_headers` consente temporaneamente script/style inline per compatibilità; spostare gli inline in file dedicati è la strada per restringerla.
+5. Verificare il feed eventi sul dominio. La CSP di Pages (`public/_headers`) non consente script o stili inline: ogni nuovo script va in un file dedicato sotto `public/js/`.
 6. Inviare `https://lapapessavacanze.com/sitemap.xml` a Search Console e controllare Pages/Worker headers con browser devtools o scanner dopo il deploy.
 
 ### 4. Decisioni commerciali/legali da confermare
