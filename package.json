@@ -12,7 +12,8 @@
     "deploy": "npm run deploy:worker",
     "deploy:worker": "wrangler deploy --env production",
     "pages:deploy": "wrangler pages deploy public --project-name=my-store --branch=main",
-    "deploy:all": "npm run pages:deploy && npm run deploy:worker"
+    "deploy:all": "npm run pages:deploy && npm run deploy:worker",
+    "build": "echo 'No build step: the Worker is bundled by wrangler, static files are deployed to Pages'"
   },
   "keywords": [
     "calendar",
