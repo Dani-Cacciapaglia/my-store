@@ -15,7 +15,9 @@ Il sito non contiene più prezzi fissi nel codice. Tabella prezzi, stima del pre
 - **Promozioni**: aggiungi un oggetto `{ "titolo", "testo", "dal", "al" }` alla lista `promozioni`
   (date `GG/MM/AAAA`, facoltative). Dopo la data `al` la promozione sparisce da sola.
 
-Dopo il commit su `main` Cloudflare Pages ripubblica il sito.
+Dopo il commit su `main` la GitHub Action `Deploy site to Cloudflare Pages` ripubblica il sito
+(richiede i secret `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`; in alternativa `npm run pages:deploy`).
+La build "Workers Builds" pubblica solo il Worker delle API, non le pagine.
 
 ## Opzione B – Foglio Google (la proprietaria aggiorna da sola, anche da telefono)
 
