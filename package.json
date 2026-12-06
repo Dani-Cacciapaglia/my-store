@@ -9,7 +9,7 @@
     "pages:dev": "wrangler pages dev public --compatibility-date 2025-01-01",
     "test": "node --test \"tests/**/*.test.js\"",
     "setup": "./quickstart.sh",
-    "deploy": "npm run deploy:worker",
+    "deploy": "wrangler deploy",
     "deploy:worker": "wrangler deploy --env production",
     "pages:deploy": "wrangler pages deploy public --project-name=my-store --branch=main",
     "deploy:all": "npm run pages:deploy && npm run deploy:worker",
