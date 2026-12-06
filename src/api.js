@@ -1,9 +1,18 @@
 /**
- * 📊 API Endpoints
- * Handles Google Calendar availability and contact submissions
+ * Public API endpoints:
+ *   GET  /api/availability  -> busy dates per apartment from Google Calendar (FreeBusy)
+ *   POST /api/contact       -> validated contact form relayed to Web3Forms
  */
 
-import { getCorsHeaders, initGoogleCalendar } from './utils.js';
+import {
+  ALLOWED_ORIGINS,
+  errorMessage,
+  getClientId,
+  getEdgeCache,
+  initGoogleCalendar,
+  jsonResponse,
+  withFreshCorsHeaders,
+} from './utils.js';
 
 const ROME_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Rome',
@@ -46,13 +55,6 @@ export function getAvailabilityDateRange(now = new Date()) {
 
 export function datesFromBusyPeriods(periods = []) {
   const dates = new Set();
-  const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Rome',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
 
   for (const period of periods) {
     const start = new Date(period.start);
@@ -62,7 +64,7 @@ export function datesFromBusyPeriods(periods = []) {
     let [year, month, day] = ROME_DATE_FORMATTER.format(start).split('-').map(Number);
     const endParts = ROME_DATE_FORMATTER.formatToParts(end);
     const endDate = `${endParts.find(part => part.type === 'year').value}-${endParts.find(part => part.type === 'month').value}-${endParts.find(part => part.type === 'day').value}`;
-    const endIsMidnight = timeFormatter.format(end) === '00:00:00';
+    const endIsMidnight = ROME_TIME_FORMATTER.format(end) === '00:00:00';
 
     for (let count = 0; count < 400; count += 1) {
       const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -77,17 +79,6 @@ export function datesFromBusyPeriods(periods = []) {
   }
 
   return Array.from(dates).sort();
-}
-
-function jsonResponse(body, status, request, cacheControl = 'no-store') {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': cacheControl,
-      ...getCorsHeaders(request),
-    },
-  });
 }
 
 function getAvailabilityCacheRequest(windowId) {
@@ -120,18 +111,10 @@ export async function handleAvailability(request, env) {
       }, 503, request);
     }
 
-    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const cache = getEdgeCache();
     const cacheRequest = getAvailabilityCacheRequest(windowId);
     const cachedResponse = await cache?.match(cacheRequest);
-    if (cachedResponse) {
-      const headers = new Headers(cachedResponse.headers);
-      const corsHeaders = getCorsHeaders(request);
-      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
-      return new Response(cachedResponse.body, {
-        status: cachedResponse.status,
-        headers,
-      });
-    }
+    if (cachedResponse) return withFreshCorsHeaders(cachedResponse, request);
 
     if (!env.UPSTREAM_RATE_LIMITER) {
       return jsonResponse({ error: 'Google request protection is not configured' }, 503, request);
@@ -167,24 +150,23 @@ export async function handleAvailability(request, env) {
       source: 'google-calendar',
       sharedCalendar: Boolean(sharedCalendar),
       note: sharedCalendar ? 'Modalità temporanea: entrambi gli alloggi usano lo stesso calendario Google e mostrano le stesse disponibilità.' : undefined,
-    }, 200, request, 'public, max-age=300');
+    }, 200, request, { 'Cache-Control': 'public, max-age=300' });
     if (cache) await cache.put(cacheRequest, result.clone());
     return result;
 
   } catch (error) {
-    console.error('Availability API error:', error instanceof Error ? error.message : String(error));
+    console.error('Availability API error:', errorMessage(error));
     return jsonResponse({ error: 'Failed to fetch availability' }, 502, request);
   }
 }
 
 const CONTACT_FIELDS = ['name', 'email', 'arrival', 'departure', 'apartment', 'adults', 'children', 'message'];
 const MAX_CONTACT_BODY_BYTES = 16 * 1024;
-const CONTACT_ALLOWED_ORIGINS = new Set([
-  'https://lapapessavacanze.com',
-  'https://www.lapapessavacanze.com',
-  'http://localhost:8787',
-  'http://localhost:8788',
-]);
+const APARTMENT_NAMES = ['Appartamento Ulivo', 'Appartamento Saline'];
+const MAX_GUESTS = 5;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+class ContactBodyTooLarge extends Error {}
 
 function isValidDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -192,18 +174,75 @@ function isValidDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+/**
+ * Read the request body while enforcing a hard byte limit
+ * (Content-Length can be missing or wrong), then parse it as form data.
+ */
+async function readBoundedFormData(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new TypeError('Missing body');
+
+  const chunks = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      throw new ContactBodyTooLarge();
+    }
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Request(request.url, { method: 'POST', headers: request.headers, body }).formData();
+}
+
+/** Returns an error message for invalid input, or null if the submission is valid. */
+function validateContactFields(fields) {
+  const { email, message, arrival, departure, apartment, adults, children } = fields;
+
+  if (!EMAIL_PATTERN.test(email) || email.length > 254 || !message || message.length > 10_000) {
+    return 'A valid email and message are required';
+  }
+  if ((arrival || departure)
+    && (!isValidDate(arrival) || !isValidDate(departure) || departure <= arrival)) {
+    return 'Stay dates are invalid';
+  }
+  if (apartment && !APARTMENT_NAMES.includes(apartment)) {
+    return 'Apartment selection is invalid';
+  }
+  if ((adults && !/^[1-5]$/.test(adults)) || (children && !/^[0-4]$/.test(children))) {
+    return 'Guest count is invalid';
+  }
+  if (children && !adults) {
+    return 'Adult guest count is required when children are specified';
+  }
+  if (adults && Number(adults) + Number(children || 0) > MAX_GUESTS) {
+    return 'Guest count exceeds the maximum occupancy';
+  }
+  return null;
+}
+
+/** Handle /api/contact - validate the form and relay it to Web3Forms. */
 export async function handleContactSubmission(request, env) {
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405, request);
   }
 
-  const contentLength = Number(request.headers.get('Content-Length') || 0);
-  if (contentLength > MAX_CONTACT_BODY_BYTES) {
+  if (Number(request.headers.get('Content-Length') || 0) > MAX_CONTACT_BODY_BYTES) {
     return jsonResponse({ error: 'Contact message is too large' }, 413, request);
   }
 
+  // Blocks cross-site form posts from browsers; non-browser clients are covered by the rate limits.
   const origin = request.headers.get('Origin');
-  if (!origin || !CONTACT_ALLOWED_ORIGINS.has(origin)) {
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
     return jsonResponse({ error: 'Contact request origin is not allowed' }, 403, request);
   }
 
@@ -216,77 +255,33 @@ export async function handleContactSubmission(request, env) {
     return jsonResponse({ error: 'Expected form data' }, 415, request);
   }
 
-  let submittedFields;
+  let formData;
   try {
-    const reader = request.body?.getReader();
-    if (!reader) return jsonResponse({ error: 'Expected a contact form body' }, 400, request);
-    const chunks = [];
-    let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_CONTACT_BODY_BYTES) {
-        await reader.cancel();
-        return jsonResponse({ error: 'Contact message is too large' }, 413, request);
-      }
-      chunks.push(value);
-    }
-    const body = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    const boundedRequest = new Request(request.url, {
-      method: 'POST',
-      headers: request.headers,
-      body,
-    });
-    submittedFields = await boundedRequest.formData();
-  } catch {
-    return jsonResponse({ error: 'Expected form data' }, 400, request);
+    formData = await readBoundedFormData(request, MAX_CONTACT_BODY_BYTES);
+  } catch (error) {
+    return error instanceof ContactBodyTooLarge
+      ? jsonResponse({ error: 'Contact message is too large' }, 413, request)
+      : jsonResponse({ error: 'Expected form data' }, 400, request);
   }
 
-  if (String(submittedFields.get('website') || '').trim()) {
+  // Honeypot: bots fill the hidden "website" field. Pretend success, send nothing.
+  if (String(formData.get('website') || '').trim()) {
     return jsonResponse({ success: true }, 200, request);
   }
 
-  const email = String(submittedFields.get('email') || '').trim();
-  const message = String(submittedFields.get('message') || '').trim();
-  const arrival = String(submittedFields.get('arrival') || '').trim();
-  const departure = String(submittedFields.get('departure') || '').trim();
-  const apartment = String(submittedFields.get('apartment') || '').trim();
-  const adults = String(submittedFields.get('adults') || '').trim();
-  const children = String(submittedFields.get('children') || '').trim();
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailPattern.test(email) || email.length > 254 || !message || message.length > 10_000) {
-    return jsonResponse({ error: 'A valid email and message are required' }, 400, request);
-  }
-  if (arrival || departure) {
-    if (!arrival || !departure || !isValidDate(arrival) || !isValidDate(departure) || departure <= arrival) {
-      return jsonResponse({ error: 'Stay dates are invalid' }, 400, request);
-    }
-  }
-  if (apartment && !['Appartamento Ulivo', 'Appartamento Saline'].includes(apartment)) {
-    return jsonResponse({ error: 'Apartment selection is invalid' }, 400, request);
-  }
-  if ((adults && !/^[1-5]$/.test(adults)) || (children && !/^[0-4]$/.test(children))) {
-    return jsonResponse({ error: 'Guest count is invalid' }, 400, request);
-  }
-  if (children && !adults) {
-    return jsonResponse({ error: 'Adult guest count is required when children are specified' }, 400, request);
-  }
-  if (adults && Number(adults) + Number(children || 0) > 5) {
-    return jsonResponse({ error: 'Guest count exceeds the maximum occupancy' }, 400, request);
+  const fields = Object.fromEntries(
+    CONTACT_FIELDS.map(name => [name, String(formData.get(name) || '').trim()]),
+  );
+  const validationError = validateContactFields(fields);
+  if (validationError) {
+    return jsonResponse({ error: validationError }, 400, request);
   }
 
   if (!env.CONTACT_RATE_LIMITER || !env.UPSTREAM_RATE_LIMITER) {
     return jsonResponse({ error: 'Contact request protection is not configured' }, 503, request);
   }
 
-  const clientId = request.headers.get('CF-Connecting-IP') || 'unknown-client';
-  const { success: contactAllowed } = await env.CONTACT_RATE_LIMITER.limit({ key: clientId });
+  const { success: contactAllowed } = await env.CONTACT_RATE_LIMITER.limit({ key: getClientId(request) });
   if (!contactAllowed) {
     return jsonResponse({ error: 'Too many contact requests. Please retry later.' }, 429, request);
   }
@@ -300,9 +295,8 @@ export async function handleContactSubmission(request, env) {
   payload.set('access_key', env.WEB3FORMS_ACCESS_KEY);
   payload.set('from_name', 'La Papessa website');
   payload.set('subject', 'New contact form message');
-  for (const field of CONTACT_FIELDS) {
-    const value = String(submittedFields.get(field) || '').trim();
-    if (value) payload.set(field, value);
+  for (const [name, value] of Object.entries(fields)) {
+    if (value) payload.set(name, value);
   }
 
   try {
@@ -318,7 +312,7 @@ export async function handleContactSubmission(request, env) {
     }
     return jsonResponse({ success: true }, 200, request);
   } catch (error) {
-    console.error('Contact provider error:', error instanceof Error ? error.message : String(error));
+    console.error('Contact provider error:', errorMessage(error));
     return jsonResponse({ error: 'Contact provider is temporarily unavailable' }, 502, request);
   }
 }

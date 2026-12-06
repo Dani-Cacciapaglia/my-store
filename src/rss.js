@@ -1,9 +1,8 @@
 /**
- * 📡 RSS Feed Handler
- * Fetches and parses RSS feeds from external sources
+ * Cervia tourism-office RSS feeds, parsed to JSON and cached.
  */
 
-import { getCorsHeaders } from './utils.js';
+import { errorMessage, getEdgeCache, jsonResponse, withFreshCorsHeaders } from './utils.js';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 /**
@@ -17,110 +16,62 @@ const RSS_FEEDS = {
 
 const rssParser = new XMLParser({ parseTagValue: false, trimValues: true });
 
+const FEED_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const FEED_RESPONSE_CACHE_CONTROL = { 'Cache-Control': 'public, max-age=3600' };
+
 /**
- * Handle RSS feed requests
+ * Handle /api/rss/{today|all|major}.
+ * Lookup order: edge cache -> RSS_CACHE KV (filled daily by the cron) -> upstream feed.
  */
 export async function handleRSSFeed(request, env) {
-  const url = new URL(request.url);
-  const feedType = url.pathname.split('/api/rss/')[1];
+  const feedType = new URL(request.url).pathname.split('/api/rss/')[1];
 
   try {
     if (request.method !== 'GET') {
-      return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-        status: 405,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'GET', ...getCorsHeaders(request) },
-      });
+      return jsonResponse({ error: 'Method not allowed' }, 405, request, { Allow: 'GET' });
     }
 
     if (!feedType || !RSS_FEEDS[feedType]) {
-      return new Response(
-        JSON.stringify({
-          error: 'Invalid feed type',
-          available: Object.keys(RSS_FEEDS)
-        }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            ...getCorsHeaders(request),
-          },
-        }
-      );
+      return jsonResponse({ error: 'Invalid feed type', available: Object.keys(RSS_FEEDS) }, 400, request);
     }
 
-    const cacheKey = getCacheKey(feedType);
-    const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+    const edgeCache = getEdgeCache();
     const edgeCacheRequest = new Request(`https://rss-cache.invalid/${feedType}`);
     const edgeResponse = await edgeCache?.match(edgeCacheRequest);
-    if (edgeResponse) {
-      const headers = new Headers(edgeResponse.headers);
-      for (const [name, value] of Object.entries(getCorsHeaders(request))) headers.set(name, value);
-      return new Response(edgeResponse.body, {
-        status: edgeResponse.status,
-        headers,
-      });
-    }
+    if (edgeResponse) return withFreshCorsHeaders(edgeResponse, request);
 
-    if (env?.RSS_CACHE) {
-      const cachedText = await env.RSS_CACHE.get(cacheKey);
-      if (cachedText) {
-        const cached = JSON.parse(cachedText);
-        if (isCacheValid(cached)) {
-          const response = new Response(JSON.stringify(cached), {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/json',
-              'Cache-Control': 'public, max-age=3600',
-              ...getCorsHeaders(request),
-            },
-          });
-          if (edgeCache) await edgeCache.put(edgeCacheRequest, response.clone());
-          return response;
-        }
+    let payload = await readCachedFeed(feedType, env);
+    if (!payload) {
+      if (!env?.UPSTREAM_RATE_LIMITER) {
+        return jsonResponse({ error: 'RSS request protection is not configured' }, 503, request);
       }
+      const { success } = await env.UPSTREAM_RATE_LIMITER.limit({ key: `cervia-rss-${feedType}` });
+      if (!success) {
+        return jsonResponse(
+          { error: 'Events are temporarily rate limited. Please retry shortly.' },
+          429, request, { 'Retry-After': '60' },
+        );
+      }
+      payload = await fetchAndCacheFeed(feedType, env);
     }
 
-    if (!env?.UPSTREAM_RATE_LIMITER) {
-      return new Response(JSON.stringify({ error: 'RSS request protection is not configured' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', ...getCorsHeaders(request) },
-      });
-    }
-    const { success } = await env.UPSTREAM_RATE_LIMITER.limit({ key: `cervia-rss-${feedType}` });
-    if (!success) {
-      return new Response(JSON.stringify({ error: 'Events are temporarily rate limited. Please retry shortly.' }), {
-        status: 429,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', ...getCorsHeaders(request) },
-      });
-    }
-
-    const payload = await fetchAndCacheFeed(feedType, env);
-    const response = new Response(JSON.stringify(payload), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'public, max-age=3600',
-        ...getCorsHeaders(request),
-      },
-    });
+    const response = jsonResponse(payload, 200, request, FEED_RESPONSE_CACHE_CONTROL);
     if (edgeCache) await edgeCache.put(edgeCacheRequest, response.clone());
     return response;
-
   } catch (error) {
-    console.error('RSS feed error:', error instanceof Error ? error.message : String(error));
-    return new Response(
-      JSON.stringify({
-        error: 'Failed to fetch RSS feed',
-        feed: feedType || 'unknown'
-      }),
-      {
-        status: 500,
-        headers: {
-          'Content-Type': 'application/json',
-          ...getCorsHeaders(request),
-        },
-      }
-    );
+    console.error('RSS feed error:', errorMessage(error));
+    return jsonResponse({ error: 'Failed to fetch RSS feed', feed: feedType || 'unknown' }, 500, request);
+  }
+}
+
+async function readCachedFeed(feedType, env) {
+  const cachedText = await env?.RSS_CACHE?.get(getCacheKey(feedType));
+  if (!cachedText) return null;
+  try {
+    const cached = JSON.parse(cachedText);
+    return isCacheValid(cached) ? cached : null;
+  } catch {
+    return null;
   }
 }
 
@@ -173,7 +124,7 @@ function isCacheValid(cached) {
   if (!cached?.lastFetched) return false;
   const lastFetched = Date.parse(cached.lastFetched);
   if (Number.isNaN(lastFetched)) return false;
-  return Date.now() - lastFetched < 24 * 60 * 60 * 1000;
+  return Date.now() - lastFetched < FEED_CACHE_TTL_MS;
 }
 
 async function fetchAndCacheFeed(feedType, env) {
@@ -202,7 +153,7 @@ async function fetchAndCacheFeed(feedType, env) {
     events,
     source: 'Comune di Cervia Tourism Office',
     lastFetched,
-    cachedUntil: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    cachedUntil: new Date(Date.now() + FEED_CACHE_TTL_MS).toISOString(),
   };
 
   if (env?.RSS_CACHE) {
@@ -218,11 +169,8 @@ export async function prefetchRSSFeeds(env) {
     try {
       results[feedType] = await fetchAndCacheFeed(feedType, env);
     } catch (error) {
-      console.error(`Failed to prefetch RSS feed ${feedType}:`, error instanceof Error ? error.message : String(error));
-      results[feedType] = {
-        feed: feedType,
-        error: error.message,
-      };
+      console.error(`Failed to prefetch RSS feed ${feedType}:`, errorMessage(error));
+      results[feedType] = { feed: feedType, error: errorMessage(error) };
     }
   }
   return results;

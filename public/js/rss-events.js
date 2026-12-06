@@ -6,6 +6,16 @@ function escapeHtml(value) {
     return element.innerHTML;
 }
 
+/** Escaped https:// URL, or '' for anything else (javascript:, http:, malformed). */
+function safeHttpsUrl(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' ? escapeHtml(url.href) : '';
+    } catch {
+        return '';
+    }
+}
+
 function renderEvents(events) {
     const container = document.getElementById('events-container');
     if (!events.length) {
@@ -14,9 +24,8 @@ function renderEvents(events) {
     }
 
     container.innerHTML = events.map(event => {
-        const link = new URL(event.link);
-        if (link.protocol !== 'https:') return '';
-        const safeHref = escapeHtml(link.href);
+        const safeHref = safeHttpsUrl(event.link);
+        if (!safeHref) return '';
         return `<article class="event-card">
             <h2 class="event-title">${escapeHtml(event.title)}</h2>
             <p class="event-date">${escapeHtml(formatEventDate(event.date))}</p>
