@@ -21,6 +21,7 @@
         "name": "La Papessa",
         "url": "https://lapapessavacanze.com/",
         "email": "papessavacanze@gmail.com",
+        "telephone": "+39 348 032 7708",
         "address": {
             "@type": "PostalAddress",
             "streetAddress": "Via Sospiri 12",
@@ -32,6 +33,7 @@
     }
     </script>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/tariffe.css">
 </head>
 <body>
     <a class="skip-link" href="#main-content">Salta al contenuto</a>
@@ -48,6 +50,7 @@
                 <ul class="nav-links">
                     <li><a href="index.html" class="active" aria-current="page">Home</a></li>
                     <li><a href="products.html">Panoramica</a></li>
+                    <li><a href="tariffe.html">Tariffe</a></li>
                     <li><a href="about.html">Chi siamo</a></li>
                     <li><a href="availability.html">Disponibilità</a></li>
                     <li><a href="contact.html">Contatti</a></li>
@@ -68,6 +71,13 @@
     </section>
 
     <main id="main-content" class="home-main" tabindex="-1">
+    <!-- Promozioni in corso: compare solo se /data/promozioni.json ne contiene di attive -->
+    <section class="tariffe-section promo-home" id="promozioni" aria-labelledby="promozioni-title" hidden>
+        <h2 class="section-title" id="promozioni-title">Promozioni in corso</h2>
+        <ul class="promo-list" id="promo-list"></ul>
+        <p class="promo-home-link"><a href="tariffe.html">Vedi tutte le tariffe</a></p>
+    </section>
+
     <!-- Large Spacer -->
     <div class="section-spacer large"></div>
 
@@ -79,6 +89,7 @@
                 <p>La Papessa è una casa vacanze nel cuore della Romagna, in posizione strategica tra Cervia, Milano Marittima, Ravenna e Mirabilandia. Ideale per famiglie, coppie e gruppi di amici che desiderano vivere una vacanza autentica tra mare, cultura, natura e tradizioni gastronomiche.</p>
                 <div class="local-action-links">
                     <a href="availability.html">Consulta disponibilità</a>
+                    <a href="tariffe.html">Tariffe e promozioni</a>
                     <a href="contact.html">Contattaci</a>
                 </div>
             </div>
@@ -120,12 +131,13 @@
                 </div>
                 <nav class="footer-nav" aria-label="Esplora il sito">
                     <a href="/products.html">Gli alloggi</a>
+                    <a href="/tariffe.html">Tariffe e promozioni</a>
                     <a href="/availability.html">Disponibilit&agrave;</a>
                     <a href="/guida-romagna.html">Guida alla Romagna</a>
                 </nav>
                 <div class="footer-contact">
                     <a href="mailto:papessavacanze@gmail.com">papessavacanze@gmail.com</a>
-                    <a href="tel:+393534384792">+39 353 438 4792</a>
+                    <a href="tel:+393480327708">+39 348 032 7708</a>
                 </div>
             </div>
             <div class="footer-bottom">
@@ -139,6 +151,7 @@
         </div>
     </footer>
 
+    <script type="module" src="js/tariffe.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

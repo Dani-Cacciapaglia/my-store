@@ -1,0 +1,6 @@
+{
+  "istruzioni": "Aggiungi una promozione copiando il blocco in 'esempio' dentro la lista 'promozioni'. 'dal' e 'al' (GG/MM/AAAA) sono facoltativi: fuori da quelle date la promozione non viene mostrata. In alternativa incolla in 'googleSheetCsv' il link CSV di un Foglio Google pubblicato. Vedi docs/TARIFFE_E_PROMOZIONI.md.",
+  "googleSheetCsv": "",
+  "esempio": { "titolo": "Settimana corta di primavera", "testo": "Prenota 5 notti a maggio e la quinta è in regalo.", "dal": "01/04/2027", "al": "31/05/2027" },
+  "promozioni": []
+}

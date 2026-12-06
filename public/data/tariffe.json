@@ -1,0 +1,33 @@
+{
+  "istruzioni": "Per cambiare i prezzi modifica solo i numeri in 'prezzi' (stesso ordine degli 'alloggi'). Date nel formato GG/MM, valide ogni anno. In alternativa incolla in 'googleSheetCsv' il link CSV di un Foglio Google pubblicato: il sito userà quello. Vedi docs/TARIFFE_E_PROMOZIONI.md.",
+  "googleSheetCsv": "",
+  "aggiornato": "02/12/2026",
+  "puliziaFinale": 60,
+  "alloggi": [
+    "Bilocale – Appartamento Ulivo",
+    "Camera King – Appartamento Saline",
+    "Camera con bagno en suite – Appartamento Saline",
+    "Appartamento Saline (intero)"
+  ],
+  "periodi": [
+    { "nome": "Gennaio – Febbraio", "dal": "11/01", "al": "29/02", "prezzi": [79, 79, 79, 169] },
+    { "nome": "Marzo", "dal": "01/03", "al": "31/03", "prezzi": [89, 89, 89, 189] },
+    { "nome": "Aprile", "dal": "01/04", "al": "30/04", "prezzi": [89, 89, 89, 189] },
+    { "nome": "Maggio", "dal": "01/05", "al": "31/05", "prezzi": [89, 89, 89, 189] },
+    { "nome": "Giugno", "dal": "01/06", "al": "30/06", "prezzi": [99, 99, 99, 249] },
+    { "nome": "Luglio", "dal": "01/07", "al": "31/07", "prezzi": [119, 119, 119, 279] },
+    { "nome": "Agosto", "dal": "01/08", "al": "31/08", "prezzi": [119, 119, 119, 279] },
+    { "nome": "Inizio settembre", "dal": "01/09", "al": "10/09", "prezzi": [99, 99, 99, 219] },
+    { "nome": "Metà settembre", "dal": "11/09", "al": "19/09", "prezzi": [119, 119, 119, 259] },
+    { "nome": "Fine settembre", "dal": "20/09", "al": "30/09", "prezzi": [99, 99, 99, 219] },
+    { "nome": "Ottobre", "dal": "01/10", "al": "31/10", "prezzi": [79, 79, 79, 169] },
+    { "nome": "Novembre", "dal": "01/11", "al": "30/11", "prezzi": [79, 79, 79, 169] },
+    { "nome": "Dicembre", "dal": "01/12", "al": "22/12", "prezzi": [79, 79, 79, 169] },
+    { "nome": "Natale – Capodanno", "dal": "23/12", "al": "10/01", "prezzi": [99, 99, 99, 189] }
+  ],
+  "note": [
+    "Prezzi a notte per alloggio, in euro.",
+    "Contributo per pulizia finale e biancheria: € 60,00 per soggiorno.",
+    "I prezzi possono variare in base al periodo e all'occupazione: il preventivo definitivo viene confermato dalla struttura."
+  ]
+}
