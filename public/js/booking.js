@@ -1,5 +1,6 @@
 import { calculateEstimate, PRICING_CONFIG } from './pricing.js';
 import { rangeHasUnavailableNight } from './availability-rules.js';
+import { loadTariffs } from './tariffe-data.js';
 
 function formatEUR(amount) {
   return new Intl.NumberFormat('it-IT', {
@@ -65,7 +66,7 @@ class BookingEstimator {
   }
 
   async init() {
-    await this.loadAvailabilityData();
+    await Promise.all([this.loadAvailabilityData(), this.loadTariffData()]);
     this.renderCalendars();
     this.bindEvents();
     this.updateSummary();
@@ -93,6 +94,15 @@ class BookingEstimator {
       this.availabilityByApartment = { ulivo: new Set(), saline: new Set() };
       this.availabilityReliable = false;
       this.showAvailabilitySource('fallback', 'Disponibilità non verificabile al momento. Puoi fare una stima, da confermare con la struttura.');
+    }
+  }
+
+  async loadTariffData() {
+    try {
+      this.tariffs = await loadTariffs();
+    } catch (err) {
+      console.warn('Booking widget: price table could not be loaded.', err);
+      this.tariffs = null;
     }
   }
 
@@ -450,6 +460,7 @@ class BookingEstimator {
       roomId: this.selectedRoom,
       adults,
       children,
+      tariffs: this.tariffs,
     });
 
     if (!estimate) {
@@ -470,13 +481,12 @@ class BookingEstimator {
       summaryRow('Appartamento', estimate.room.name),
       summaryRow('Notti', estimate.nights),
       summaryRow('Ospiti (adulti e bambini)', estimate.totalGuests),
-      summaryRow('Tariffa giornaliera', formatEUR(estimate.dailyPrice)),
+      summaryRow('Prezzo medio a notte', formatEUR(estimate.dailyPrice)),
     ];
     if (!this.availabilityReliable) {
       rows.push('<p class="summary-disclaimer">Disponibilità non verificata: stima indicativa da confermare con la struttura.</p>');
     }
-    if (estimate.discount) rows.push(summaryRow('Sconto', estimate.discount));
-    if (estimate.surcharge) rows.push(summaryRow('Maggiorazione', estimate.surcharge));
+    if (estimate.cleaningFee) rows.push(summaryRow('Pulizia finale e biancheria', formatEUR(estimate.cleaningFee)));
 
     this.els.summaryContent.innerHTML = rows.join('');
     this.els.summaryTotal.hidden = false;

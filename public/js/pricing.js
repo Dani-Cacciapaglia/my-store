@@ -1,3 +1,7 @@
+import { findPeriod } from './tariffe-data.js';
+
+// Prices are NOT stored here: they come from /data/tariffe.json (or the linked Google Sheet).
+// `tariffColumn` picks the column of the price table used for each bookable apartment.
 export const PRICING_CONFIG = {
   rooms: {
     standard: {
@@ -5,56 +9,32 @@ export const PRICING_CONFIG = {
       name: 'Appartamento Ulivo',
       description: 'Bilocale',
       maxGuests: 4,
-      packageTotal: 650,
-      packageExtraGuestTotal: 350,
-      nightlyRate: 110,
-      nightlyExtraGuestRate: 70,
-      highSeasonMultiplier: 1.25,
+      tariffColumn: 'first',
     },
     premium: {
       id: 'premium',
       name: 'Appartamento Saline',
       description: 'Trilocale',
       maxGuests: 5,
-      packageTotal: 650,
-      packageGroupTotal: 1200,
-      nightlyRate: 119,
-      nightlyGroupRate: 229,
-      fifthGuestNightlyRate: 60,
-      highSeasonMultiplier: 1.1,
+      tariffColumn: 'last',
     },
   },
 };
-
-const PACKAGE_NIGHTS = 6;
 
 function isHighSeason(date) {
   const month = date.getMonth() + 1;
   return month >= 6 && month <= 8;
 }
 
-function getNightCount(checkin, checkout) {
-  const cursor = new Date(checkin);
-  cursor.setHours(0, 0, 0, 0);
-  const end = new Date(checkout);
-  end.setHours(0, 0, 0, 0);
-
-  let nights = 0;
-  let highSeasonNights = 0;
-  while (cursor < end) {
-    nights += 1;
-    if (isHighSeason(cursor)) highSeasonNights += 1;
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return { nights, highSeasonNights };
+function nightlyRate(date, room, tariffs) {
+  const period = findPeriod(date, tariffs);
+  if (!period || !Array.isArray(period.prezzi) || period.prezzi.length === 0) return null;
+  const index = room.tariffColumn === 'last' ? period.prezzi.length - 1 : 0;
+  const rate = Number(period.prezzi[index]);
+  return Number.isFinite(rate) && rate > 0 ? rate : null;
 }
 
-function seasonalRate(rate, highSeason, multiplier) {
-  return highSeason ? rate * multiplier : rate;
-}
-
-export function calculateEstimate({ checkin, checkout, roomId, adults, children }) {
+export function calculateEstimate({ checkin, checkout, roomId, adults, children, tariffs }) {
   if (!(checkin instanceof Date) || !(checkout instanceof Date) || adults < 1 || children < 0) {
     return null;
   }
@@ -62,7 +42,23 @@ export function calculateEstimate({ checkin, checkout, roomId, adults, children 
   const room = PRICING_CONFIG.rooms[roomId];
   if (!room) return null;
 
-  const { nights, highSeasonNights } = getNightCount(checkin, checkout);
+  const cursor = new Date(checkin);
+  cursor.setHours(0, 0, 0, 0);
+  const end = new Date(checkout);
+  end.setHours(0, 0, 0, 0);
+
+  let nights = 0;
+  let highSeasonNights = 0;
+  let nightsTotal = 0;
+  let missingRate = false;
+  while (cursor < end) {
+    nights += 1;
+    if (isHighSeason(cursor)) highSeasonNights += 1;
+    const rate = nightlyRate(cursor, room, tariffs);
+    if (rate === null) missingRate = true;
+    else nightsTotal += rate;
+    cursor.setDate(cursor.getDate() + 1);
+  }
   if (nights <= 0) return null;
 
   const totalGuests = adults + children;
@@ -87,64 +83,22 @@ export function calculateEstimate({ checkin, checkout, roomId, adults, children 
     };
   }
 
-  const extraGuests = Math.max(0, totalGuests - 2);
-  const usesPackage = nights >= PACKAGE_NIGHTS;
-  const packageNights = usesPackage ? PACKAGE_NIGHTS : 0;
-  const extraNights = usesPackage ? nights - PACKAGE_NIGHTS : nights;
-  const discount = nights >= PACKAGE_NIGHTS ? 'Pacchetto 6 notti' : '';
-  let total = 0;
-  let surcharge = '';
-  let cursor = new Date(checkin);
-  cursor.setHours(0, 0, 0, 0);
-
-  if (roomId === 'standard') {
-    const packageBasePerNight = room.packageTotal / PACKAGE_NIGHTS;
-    const packageExtraGuestPerNight = room.packageExtraGuestTotal / PACKAGE_NIGHTS;
-
-    for (let index = 0; index < packageNights; index += 1) {
-      const highSeason = isHighSeason(cursor);
-      total += seasonalRate(packageBasePerNight, highSeason, room.highSeasonMultiplier);
-      total += extraGuests * seasonalRate(packageExtraGuestPerNight, highSeason, room.highSeasonMultiplier);
-      cursor.setDate(cursor.getDate() + 1);
-    }
-
-    for (let index = 0; index < extraNights; index += 1) {
-      const highSeason = isHighSeason(cursor);
-      total += seasonalRate(room.nightlyRate, highSeason, room.highSeasonMultiplier);
-      total += extraGuests * seasonalRate(room.nightlyExtraGuestRate, highSeason, room.highSeasonMultiplier);
-      cursor.setDate(cursor.getDate() + 1);
-    }
-  } else {
-    const packageTotal = totalGuests <= 2 ? room.packageTotal : room.packageGroupTotal;
-    const packageBasePerNight = packageTotal / PACKAGE_NIGHTS;
-    const nightlyBase = totalGuests <= 2 ? room.nightlyRate : room.nightlyGroupRate;
-    const hasFifthGuest = totalGuests === room.maxGuests;
-
-    for (let index = 0; index < packageNights; index += 1) {
-      const highSeason = isHighSeason(cursor);
-      total += seasonalRate(packageBasePerNight, highSeason, room.highSeasonMultiplier);
-      if (hasFifthGuest) total += seasonalRate(room.fifthGuestNightlyRate, highSeason, room.highSeasonMultiplier);
-      cursor.setDate(cursor.getDate() + 1);
-    }
-
-    for (let index = 0; index < extraNights; index += 1) {
-      const highSeason = isHighSeason(cursor);
-      total += seasonalRate(nightlyBase, highSeason, room.highSeasonMultiplier);
-      if (hasFifthGuest) total += seasonalRate(room.fifthGuestNightlyRate, highSeason, room.highSeasonMultiplier);
-      cursor.setDate(cursor.getDate() + 1);
-    }
-
-    if (hasFifthGuest) surcharge = `+${room.fifthGuestNightlyRate} €/nt quinta persona`;
+  if (missingRate) {
+    return {
+      unavailable: true,
+      unavailableMessage: 'Tariffa non disponibile online per queste date: contattaci per un preventivo.',
+    };
   }
+
+  const cleaningFee = Number(tariffs?.puliziaFinale) > 0 ? Number(tariffs.puliziaFinale) : 0;
 
   return {
     room,
     nights,
     highSeasonNights,
-    dailyPrice: total / nights,
-    total,
-    discount,
-    surcharge,
     totalGuests,
+    dailyPrice: nightsTotal / nights,
+    cleaningFee,
+    total: nightsTotal + cleaningFee,
   };
 }
