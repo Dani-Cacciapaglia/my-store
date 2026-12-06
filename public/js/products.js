@@ -10,7 +10,7 @@ const products = [
             "Capienza: fino a 5 adulti.",
             "Tipologia: 2 camere da letto con 1 letto matrimoniale large e 1 letto matrimoniale.",
             "Servizi: Frigorifero, Wi-Fi gratuito, parcheggio garantito e colazione inclusa.",
-            "Tariffe: Per il prezzo esatto verificare nella pagina Disponibilità."
+            "Tariffe: i prezzi a notte per ogni periodo sono nella pagina Tariffe e promozioni; per un preventivo con le tue date usa la pagina Disponibilità."
         ],
         rules: [
             "Check-in: dalle 18:00 alle 19:00.",
@@ -32,7 +32,7 @@ const products = [
             "Capienza: fino a 4 adulti.",
             "Tipologia: 1 camera da letto con 1 letto matrimoniale large e 1 divano letto.",
             "Servizi: bagno privato, balcone, Wi-Fi gratuito, parcheggio privato e colazione.",
-            "Tariffe: Per il prezzo esatto verificare nella pagina Disponibilità."
+            "Tariffe: i prezzi a notte per ogni periodo sono nella pagina Tariffe e promozioni; per un preventivo con le tue date usa la pagina Disponibilità."
         ],
         rules: [
             "Check-in: dalle 18:00 alle 19:00.",
@@ -111,6 +111,9 @@ function openProductDetail(id) {
                 </div>
             </div>
             <div class="detail-actions">
+                <a class="detail-availability" href="tariffe.html">
+                    Vedi tariffe
+                </a>
                 <a class="detail-availability" href="availability.html">
                     Verifica disponibilità
                 </a>

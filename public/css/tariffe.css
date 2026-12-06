@@ -1,0 +1,151 @@
+/* Tariffe e promozioni (tariffe.html, promozioni in home) */
+.tariffe-main {
+    padding-top: var(--mobile-header-height);
+}
+
+.tariffe-section {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: var(--section-space) 1.5rem;
+}
+
+.tariffe-section .section-title {
+    margin-bottom: 1.5rem;
+}
+
+.tariffe-status {
+    text-align: center;
+    color: var(--subtext-color);
+}
+
+.tariffe-table-wrapper {
+    overflow-x: auto;
+    margin: 1.5rem 0;
+}
+
+.tariffe-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface-color);
+    box-shadow: var(--shadow-card);
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+}
+
+.tariffe-table th,
+.tariffe-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    text-align: right;
+    vertical-align: top;
+}
+
+.tariffe-table thead th {
+    background: var(--surface-muted);
+    font-weight: 700;
+    text-align: right;
+}
+
+.tariffe-table thead th:first-child,
+.tariffe-table tbody th {
+    text-align: left;
+}
+
+.tariffe-period {
+    display: block;
+    font-weight: 700;
+}
+
+.tariffe-dates {
+    display: block;
+    font-weight: 400;
+    font-size: 0.9rem;
+    color: var(--subtext-color);
+}
+
+.tariffe-note {
+    color: var(--subtext-color);
+    padding-left: 1.25rem;
+}
+
+.tariffe-actions {
+    margin-top: 1.5rem;
+    text-align: center;
+}
+
+.tariffe-contact {
+    font-weight: 700;
+    color: #8a5a2b;
+}
+
+.promo-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1.25rem;
+    padding: 0;
+    margin: 0;
+}
+
+.promo-card {
+    border: 2px solid #8a5a2b;
+    border-radius: var(--radius-md);
+    padding: 1.25rem 1.5rem;
+    background: var(--surface-alt);
+}
+
+.promo-card h3 {
+    margin: 0 0 0.5rem;
+}
+
+.promo-card p {
+    margin: 0.25rem 0;
+}
+
+.promo-dates {
+    font-size: 0.9rem;
+    color: var(--subtext-color);
+}
+
+.promo-home-link {
+    text-align: center;
+    margin-top: 1rem;
+}
+
+/* Su telefono ogni periodo diventa una scheda: niente scorrimento laterale */
+@media (max-width: 700px) {
+    .tariffe-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    .tariffe-table,
+    .tariffe-table tbody,
+    .tariffe-table tr,
+    .tariffe-table th,
+    .tariffe-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .tariffe-table tr {
+        margin-bottom: 1rem;
+        border-bottom: 2px solid var(--border-color);
+    }
+
+    .tariffe-table td {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        text-align: right;
+    }
+
+    .tariffe-table td::before {
+        content: attr(data-label);
+        text-align: left;
+        color: var(--subtext-color);
+    }
+}
