@@ -73,7 +73,7 @@ test('crawler files list only public pages and exclude private service endpoints
   const sitemap = read('public/sitemap.xml');
   const robots = read('public/robots.txt');
 
-  for (const page of ['/', '/products.html', '/availability.html', '/contact.html', '/guida-romagna.html']) {
+  for (const page of ['/', '/products.html', '/tariffe.html', '/availability.html', '/contact.html', '/guida-romagna.html']) {
     assert.ok(sitemap.includes(`https://lapapessavacanze.com${page}`), `${page} should be in sitemap`);
   }
   assert.match(robots, /Disallow: \/api\//);
@@ -95,7 +95,8 @@ test('all visitor-facing pages share a complete static footer', () => {
     assert.match(footer, /class="footer-brand"/);
     assert.match(footer, /class="footer-nav" aria-label="Esplora il sito"/);
     assert.match(footer, /href="mailto:papessavacanze@gmail\.com"/);
-    assert.match(footer, /href="tel:\+393534384792"/);
+    assert.match(footer, /href="tel:\+393480327708"/);
+    assert.match(footer, /href="\/tariffe\.html"/);
     assert.match(footer, /href="\/legal\.html#privacy"/);
     assert.match(footer, /href="\/legal\.html#terms"/);
     assert.match(footer, /href="\/legal\.html#cookies"/);

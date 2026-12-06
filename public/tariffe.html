@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tariffe e promozioni | La Papessa</title>
+    <meta name="description" content="Prezzi a notte per periodo degli alloggi La Papessa a Savio (RA) e promozioni in corso.">
+    <link rel="canonical" href="https://lapapessavacanze.com/tariffe.html">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/tariffe.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Salta al contenuto</a>
+    <!-- Header with hamburger menu -->
+    <header class="header-transparent">
+        <div class="header-content">
+            <a href="index.html" class="logo">La Papessa</a>
+            <button class="menu-toggle" aria-label="Toggle menu" id="menu-toggle">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <nav class="main-nav" id="main-nav">
+                <ul class="nav-links">
+                    <li><a href="index.html">Home</a></li>
+                    <li><a href="products.html">Panoramica</a></li>
+                    <li><a href="tariffe.html" class="active" aria-current="page">Tariffe</a></li>
+                    <li><a href="about.html">Chi siamo</a></li>
+                    <li><a href="availability.html">Disponibilità</a></li>
+                    <li><a href="contact.html">Contatti</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main-content" class="tariffe-main" tabindex="-1">
+    <section class="intro-section">
+        <div class="intro-container">
+            <h1 class="main-title">Tariffe e promozioni</h1>
+            <p class="intro-paragraph">Prezzi a notte per periodo. Per un preventivo con le tue date usa la pagina <a href="availability.html">Disponibilità</a> oppure contattaci.</p>
+        </div>
+    </section>
+
+    <section class="tariffe-section" id="promozioni" aria-labelledby="promozioni-title" hidden>
+        <h2 class="section-title" id="promozioni-title">Promozioni in corso</h2>
+        <ul class="promo-list" id="promo-list"></ul>
+    </section>
+
+    <section class="tariffe-section" id="tabella-tariffe" aria-labelledby="tariffe-title">
+        <h2 class="section-title" id="tariffe-title">Prezzi per periodo</h2>
+        <p class="tariffe-status" id="tariffe-status" role="status">Caricamento delle tariffe…</p>
+        <div class="tariffe-table-wrapper" tabindex="0" role="region" aria-labelledby="tariffe-title">
+            <table class="tariffe-table" id="tariffe-table" hidden>
+                <thead><tr id="tariffe-head"></tr></thead>
+                <tbody id="tariffe-body"></tbody>
+            </table>
+        </div>
+        <ul class="tariffe-note" id="tariffe-note"></ul>
+        <noscript><p class="tariffe-status">Per vedere le tariffe attiva JavaScript oppure contattaci al <a href="tel:+393480327708">+39 348 032 7708</a>.</p></noscript>
+        <div class="tariffe-actions">
+            <a class="detail-availability" href="availability.html">Calcola un preventivo</a>
+            <a class="tariffe-contact" href="contact.html">Contattaci</a>
+        </div>
+    </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="footer-content">
+            <div class="footer-main">
+                <div class="footer-brand">
+                    <a class="footer-logo" href="/">La Papessa</a>
+                    <p>Savio (RA), Romagna</p>
+                </div>
+                <nav class="footer-nav" aria-label="Esplora il sito">
+                    <a href="/products.html">Gli alloggi</a>
+                    <a href="/tariffe.html">Tariffe e promozioni</a>
+                    <a href="/availability.html">Disponibilit&agrave;</a>
+                    <a href="/guida-romagna.html">Guida alla Romagna</a>
+                </nav>
+                <div class="footer-contact">
+                    <a href="mailto:papessavacanze@gmail.com">papessavacanze@gmail.com</a>
+                    <a href="tel:+393480327708">+39 348 032 7708</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p class="footer-copyright">&copy; La Papessa</p>
+                <nav class="legal-footer-links" aria-label="Informazioni legali e privacy">
+                    <a href="/legal.html#privacy">Privacy</a>
+                    <a href="/legal.html#terms">Condizioni d’uso</a>
+                    <a href="/legal.html#cookies">Cookie</a>
+                </nav>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="js/tariffe.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
